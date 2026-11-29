@@ -6,6 +6,7 @@ author: AndroDR
 date: 2026/03/27
 tags:
     - attack.t1626
+    - attack.t1417.001
 logsource:
     product: androdr
     service: app_scanner
