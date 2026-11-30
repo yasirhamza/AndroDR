@@ -1270,6 +1270,16 @@
     "reference": "feed:zimperium-ioc#RedWing"
   },
   {
+    "apkHash": "19cbb79dabd98b893fdfb56aa6c053abad9bb6c1e99b76f70daae9cfad2bfbe4",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'c878f4fd98ccf64775a0b0a6e9f558b0.apk', first seen 2026-11-19T14:26:24Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
+  },
+  {
     "apkHash": "19dd5def1b19c18f1fc7db6c4fccdd60631f1dca5490da0cd68e8010ca244a54",
     "familyName": "ToxicPanda",
     "category": "MALWARE",
@@ -1750,6 +1760,16 @@
     "reference": "feed:zimperium-ioc#ClayRat"
   },
   {
+    "apkHash": "2138f6e7b16413924b92c8292022cccdf738a239a8929f38717d7a86586ca934",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '0cde52a22676973616207325e6d28e43.apk', first seen 2026-11-19T14:24:59Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
+  },
+  {
     "apkHash": "2152b98a832ce3e442b486ceeaa8e41a8a99657168986757913e2d916c7b1c21",
     "familyName": "CECbot",
     "category": "MALWARE",
@@ -2138,6 +2158,16 @@
     "description": "Triada Android modular backdoor / banking trojan APK sample (ThreatFox tag=Android, apk.triada). Uninstall immediately.",
     "source": "threatfox",
     "reference": "feed:threatfox#Triada"
+  },
+  {
+    "apkHash": "28ffffe619b6ad1f6e023d90ee5e630b3a59cfb33179836e82a6c9fb729a10ec",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '3d90fc1fc22b1949e542eb6422af7b15.apk', first seen 2026-11-19T21:30:06Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
   },
   {
     "apkHash": "290b4f9a3297f52af2e9344bac0a3f2e13efdaa7d01c24b5bb6d47420ce9f73f",
@@ -4330,6 +4360,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "58a72226f0599cb766e8f4c547c454e5bdda69ad70935f47c6fb988ea32ea1dd",
+    "familyName": "TangleBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TangleBot Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '3e2b0cf62fab968c04d29c3f703cb4bf.apk', first seen 2026-11-19T21:30:16Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#TangleBot"
+  },
+  {
     "apkHash": "58d0843d3a7bb63203e00e48ebeeb8c69f0783c2982a60a8a64cb417a170ddcf",
     "familyName": "AntiDot",
     "category": "MALWARE",
@@ -4708,6 +4748,16 @@
     "description": "Android banking malware APK attributed by MalwareBazaar signature 'Bradesco' (targets/impersonates Banco Bradesco customers). Remediation: uninstall the matching app immediately and contact your bank; change banking credentials from a clean device.",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#Bradesco"
+  },
+  {
+    "apkHash": "61f9d847f639a8d693083b01296b37e597f3a0115b3869437fbd49bf33d60736",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '6586994a8447ce2d5c37f333be8da137.apk', first seen 2026-11-19T14:25:52Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
   },
   {
     "apkHash": "62545321423f75c0f4774c868a1677087399353adda0fb361cd3884d2680dcc2",
@@ -5108,6 +5158,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "6ac3cc61aefeb0c6a4600e03c35f72ca702b3b297ec72d1d844f19db76b7db9a",
+    "familyName": "Koktevrat",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Koktevrat Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'Apri_me.apk', first seen 2026-11-19T09:35:30Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#Koktevrat"
   },
   {
     "apkHash": "6b55b8b3ff7bd31af93b59612f0800c09e49d3badc772e2395736616c87d5612",
@@ -5838,6 +5898,16 @@
     "description": "NFCShare APK \u2014 also listed in D3Lab NFCShare IOC set (cross-SIR corroboration)",
     "source": "threat_research",
     "reference": "https://d3lab.net/nfcshare-evolves-from-a-banking-phishing-apk-to-a-github-hosted-android-nfc-fraud-campaign"
+  },
+  {
+    "apkHash": "800870d67632864179c5198adfbb2ec959e420ca7a27482f14380ef39848cb79",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '33adf4fbef55a950720aa96a757a816d.apk', first seen 2026-11-19T14:25:22Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
   },
   {
     "apkHash": "80acf871a81bf657e632dd7699e7bdfa32aba9485a804fd7de39659cd5c21d89",
@@ -7280,6 +7350,16 @@
     "reference": "feed:prodaft-malware-ioc#AntiDot"
   },
   {
+    "apkHash": "9fed0201321ea4925bdf029b60fb937482da6e15b9d60712f58563eeb56e4031",
+    "familyName": "AndroRAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "AndroRAT Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'test2.apk', first seen 2026-11-18T20:03:47Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroRAT"
+  },
+  {
     "apkHash": "9fefd2c820fb28d50bc55c3320964635f27f1a74ac89dfc5aed8b6d5a09980f5",
     "familyName": "PixRevolution",
     "category": "MALWARE",
@@ -7438,6 +7518,16 @@
     "description": "Arsink Android spyware APK (MalwareBazaar, 2026-07-03 sweep)",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#Arsink"
+  },
+  {
+    "apkHash": "a5839c587d77a4be3daf4003048adc02a5c65fc52d99bbc349981578f821baa4",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '962d4011e0666996c837efa7d750f217.apk', first seen 2026-11-19T14:26:14Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
   },
   {
     "apkHash": "a5a00dfea7db79d28bd17409c2d9b747c953af09e1298b97ded216f06cd54158",
@@ -7968,6 +8058,16 @@
     "description": "SpyNote Android spyware/RAT APK (MalwareBazaar signature). Uninstall immediately.",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#SpyNote"
+  },
+  {
+    "apkHash": "b3ae61c01e9a1be1cc1c6b39d2bb6158f2a0f99de7ab16bff2c48973b3885e40",
+    "familyName": "AndroRAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "AndroRAT Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'test.apk', first seen 2026-11-18T20:02:20Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroRAT"
   },
   {
     "apkHash": "b4167cc0ffd4bd1889aaea17db410bc641e02537ac6ebbccb25e40d2be04431b",
@@ -8710,6 +8810,16 @@
     "reference": "feed:threatfox#Triada"
   },
   {
+    "apkHash": "c36c5fb2a576f840412dcabb32b468ae471c111ad9539eb1d1a334623d2326f3",
+    "familyName": "StreamRAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "StreamRAT Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'com.red.jazz.zone.apk', first seen 2026-11-20T17:39:38Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#StreamRAT"
+  },
+  {
     "apkHash": "c36d2b4480034a409f33cdef8d7c3501e75f14d2c5bd9a914a65fd7f3c47d74a",
     "familyName": "CyberDakait (cyb3rx)",
     "category": "MALWARE",
@@ -8960,6 +9070,16 @@
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
   },
   {
+    "apkHash": "cb09045f5f60e13c38ec38aefda201e6ba0aa40a4cb1b3ab2040d24d9b66d7d1",
+    "familyName": "StreamRAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "StreamRAT Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'Kleinanzeigen.apk', first seen 2026-11-20T17:36:41Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#StreamRAT"
+  },
+  {
     "apkHash": "cb0e709592ddb0e75862ab856af8cc887bdf47a2ee69495a8c062ae225e4a773",
     "familyName": "Triada",
     "category": "MALWARE",
@@ -9090,6 +9210,16 @@
     "reference": "feed:prodaft-malware-ioc#AntiDot"
   },
   {
+    "apkHash": "cdc1ac840f30a0a4818d1b2b1ac8c219dc86a5b51bcc658bf1f568168acc07be",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '50491d982e205d11b981a673ef55431b.apk', first seen 2026-11-19T14:25:31Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
+  },
+  {
     "apkHash": "ce462b41ab7480dce4f290a9921fca51ba40e502d480a348d50770607e3d02b9",
     "familyName": "NFCShare",
     "category": "MALWARE",
@@ -9108,6 +9238,16 @@
     "description": "ToxicPanda 2.0 payload APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda"
+  },
+  {
+    "apkHash": "cedb29b3dff81aa6652eebd774a501452b16547b627939405f5fb74da849bd09",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '816ff97c55fa609561bd900657ad5431.apk', first seen 2026-11-19T14:26:03Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
   },
   {
     "apkHash": "cee907c40ab5b20ee6ee235e433134042b3803e9e3e84c3e2d3211989799098c",
@@ -9218,6 +9358,16 @@
     "description": "Triada Android modular backdoor / banking trojan APK sample (ThreatFox tag=Android, apk.triada). Uninstall immediately.",
     "source": "threatfox",
     "reference": "feed:threatfox#Triada"
+  },
+  {
+    "apkHash": "d227cc88764a44a60a28d4da40a4cfd4241180b18627903385a7117220213383",
+    "familyName": "GhostBat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "GhostBat Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '6a73fa914fb1ddf6b5622fa54edac733.apk', first seen 2026-11-19T21:30:27Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#GhostBat"
   },
   {
     "apkHash": "d2664d147dcf7aba9407fb6f6406c2b8488b44087a99b1e97c3828e50207a58b",
@@ -10010,6 +10160,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "e3f34ef496279c2f513f7f14fce72b75790c3ba4c1e6a1cb07593f1129743b7e",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'fcafb9253cf1bc18731459cbf483de44.apk', first seen 2026-11-19T14:26:34Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
+  },
+  {
     "apkHash": "e49ee5c3c13fd70c29c973406b72b68d0101d288db299bcb7ada09394d088bd3",
     "familyName": "Massiv",
     "category": "MALWARE",
@@ -10048,6 +10208,16 @@
     "description": "EagleMsgSpy Chinese PSB surveillanceware",
     "source": "mvt-indicators",
     "reference": "feed:mvt-indicators#EagleMsgSpy"
+  },
+  {
+    "apkHash": "e5d144f829df421644c8d22f1ccac20e1ff15dd5c7e21b4f2627f2306594ed10",
+    "familyName": "AndroRAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "AndroRAT Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'test5.apk', first seen 2026-11-18T20:02:34Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroRAT"
   },
   {
     "apkHash": "e5e01ff5f83216fce35d7bdd87a07d36c447eed6e1b1efb090f8a92e95252d1b",
@@ -10340,6 +10510,16 @@
     "reference": "feed:zimperium-ioc#RedWing"
   },
   {
+    "apkHash": "ecb4590d7093295f3c3ea13c74b8c6e0c96b4d12ac977d5e4e8b14dc3f7534ec",
+    "familyName": "Koktevrat",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Koktevrat Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'cowaf.apk', first seen 2026-11-19T09:36:15Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#Koktevrat"
+  },
+  {
     "apkHash": "ecb9ef2e567994ea1875226028331499d3ecf38e4426dc9ec76c26f855721c00",
     "familyName": "Triada",
     "category": "MALWARE",
@@ -10348,6 +10528,16 @@
     "description": "Triada Android modular backdoor / banking trojan APK sample (ThreatFox tag=Android, apk.triada). Uninstall immediately.",
     "source": "threatfox",
     "reference": "feed:threatfox#Triada"
+  },
+  {
+    "apkHash": "ecdd92123fbe0f566c88b94965e26203c9fd99ef62c9316beede94f212cd0c25",
+    "familyName": "RatHat",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "RatHat Android malware APK (SHA-256, MalwareBazaar signature attribution; file name 'stage2_ecdd9212.apk', first seen 2026-11-27T21:13:17Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#RatHat"
   },
   {
     "apkHash": "ed036356fa2d3490d3ddb5ee7ae98bab80b505938f0199d9b10f12266f345896",
@@ -10868,6 +11058,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "fb66eb769214cbfa179ad5ef967666df63c78c69464d99a125d911e11d13cfe3",
+    "familyName": "SpyNote",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SpyNote Android malware APK (SHA-256, MalwareBazaar signature attribution; file name '1fbbfe2445e449138d3ed1d300917b30.apk', first seen 2026-11-19T14:25:14Z).",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#SpyNote"
   },
   {
     "apkHash": "fbeab230264dd97eaf20b8cb706b49e8775b565e0abc461837ed3b0084726a21",
