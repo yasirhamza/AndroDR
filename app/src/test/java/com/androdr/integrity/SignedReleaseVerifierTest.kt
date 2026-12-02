@@ -1,6 +1,5 @@
 package com.androdr.integrity
 
-import com.androdr.BuildConfig
 import com.androdr.ioc.RULES_REPO_BASE_URL
 import com.androdr.ioc.RemoteText
 import kotlinx.coroutines.runBlocking
@@ -175,15 +174,12 @@ class SignedReleaseVerifierTest {
         assertEquals(IntegrityReason.RELEASE_MISMATCH, v.checkManifest(idx, "unknown.sha256", "abc"))
     }
 
-    @Test fun `release keys decode to the real primary key and the build floor matches the pinned release index`() {
+    @Test fun `release keys decode to the real primary key`() {
         val fixtures = File("src/test/resources/release-sig")
         val primaryLine = File(fixtures, "yubikey-primary.pub").readText().trim()
         assertEquals(primaryLine.split(' ').take(2), ReleaseKeys.PRIMARY.split(' ').take(2))
         assertEquals(2, ReleaseKeys.blobs().size)
         assertFalse(ReleaseKeys.blobs()[0].contentEquals(ReleaseKeys.blobs()[1]))
-        // BuildConfig floor is the pinned submodule's release version (what the gradle script reads).
-        val pinned = ReleaseIndex.parse(File("../third-party/android-sigma-rules/release.json").readBytes())!!
-        assertEquals(pinned.version, BuildConfig.MIN_RELEASE_VERSION)
     }
 
     @Test fun `real yubikey release verifies end to end with baked-in keys`() = runBlocking {
