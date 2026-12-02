@@ -1,3 +1,5 @@
+import org.gradle.process.ExecOperations
+
 buildscript {
     dependencies {
         constraints {
@@ -254,6 +256,8 @@ tasks.withType<Test>().configureEach {
     inputs.files(rootProject.fileTree("docs") { include("*.md") }).withPropertyName("vocabularyGateDocs")
     inputs.files(fileTree("src/main/res") { include("values*/**/*.xml") }).withPropertyName("vocabularyGateValues")
     inputs.files(fileTree("src/main/java") { include("**/*.kt") }).withPropertyName("vocabularyGateKotlin")
+    // ReleasePinGateSourceTest reads this script; an edit to the release pin gate must re-run it.
+    inputs.file("build.gradle.kts").withPropertyName("releasePinGateScript")
     systemProperty("robolectric.dependency.dir", robolectricDepsDir.get().asFile.absolutePath)
     // *LowHeap* tests prove a bound on memory, so they run only under lowHeapTest's 256 MB heap.
     if (name != "lowHeapTest") {
@@ -264,6 +268,51 @@ tasks.withType<Test>().configureEach {
         // proven by lowHeapTest, not by this heap.
         maxHeapSize = "1g"
     }
+}
+
+// Release builds bake the rollback floor (MIN_RELEASE_VERSION) from the pinned rules submodule's
+// signed release.json. A pin on an unmerged rules branch could bake a floor from a release that
+// never reaches rules main (abandoned, or re-signed after a rebase); every install of that APK
+// would then refuse main's real releases as rollbacks. So a LOCAL release build checks what
+// release.yml checks in CI: the pin is on rules main. No bypass; debug builds are not gated.
+abstract class VerifyRulesPinOnMain : DefaultTask() {
+    @get:Internal
+    abstract val submoduleDir: DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val execOps: ExecOperations
+
+    @TaskAction
+    fun verify() {
+        val dir = submoduleDir.get().asFile
+        fun git(vararg args: String) = execOps.exec {
+            commandLine("git", "-C", dir.path, *args)
+            isIgnoreExitValue = true
+        }.exitValue
+        check(git("fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main") == 0) {
+            "verifyRulesPinOnMain: could not fetch rules main into ${dir.path}; a release build needs " +
+                "the network to prove the submodule pin is on rules main"
+        }
+        if (git("merge-base", "--is-ancestor", "HEAD", "origin/main") != 0) {
+            throw GradleException(
+                "verifyRulesPinOnMain: the rules submodule (${dir.path}) is pinned at a commit that is not " +
+                    "on rules main. Release builds bake the rollback floor from the pinned signed release, so " +
+                    "they may only be built from a pin on main. Safe ordering (CLAUDE.md): merge the rules " +
+                    "PR, re-point the submodule at the resulting main commit, then build the release. " +
+                    "Debug builds are not gated.",
+            )
+        }
+    }
+}
+
+val verifyRulesPinOnMain by tasks.registering(VerifyRulesPinOnMain::class) {
+    description = "Fails unless the rules submodule pin is on rules main (release builds only)."
+    group = "verification"
+    submoduleDir.set(rootProject.layout.projectDirectory.dir("third-party/android-sigma-rules"))
+    outputs.upToDateWhen { false }
+}
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn(verifyRulesPinOnMain)
 }
 
 // Telemetry store spec §9 "Low heap": a 200,000-line intrusion-log import fits in 256 MB. Reuses the

@@ -199,5 +199,23 @@ ordering; the AndroDR-side gates are `LogsourceTaxonomyCrossCheckTest` +
    green in AndroDR CI.
 5. Only then merge the `android-sigma-rules` branch to main.
 6. Re-point the submodule at the resulting main commit. Release APKs bake the
-   rollback floor from the pin, so `release.yml` refuses to build unless the pin
-   is on rules main.
+   rollback floor from the pin, so release builds refuse to run unless the pin
+   is on rules main: `release.yml` in CI, and locally the Gradle task
+   `verifyRulesPinOnMain`, which `assembleRelease` and `bundleRelease` depend on
+   (it fetches rules main, so a release build needs the network; there is no
+   bypass; debug builds are not gated).
+
+**Signed-release gates (#238):** run `./gradlew test detekt lintDebug` — `test`,
+not only `testDebugUnitTest`, because `RulesRepoEndpointReleaseTest` runs in the
+release unit tests. `ReleaseSignatureIntegrityTest` stays red after any rule or
+`ioc-data` change until the owner re-signs the rules branch; that is expected.
+
+**Debug builds and the battery:** a debug build whose submodule pin is on an
+unmerged, signed rules branch bakes a rollback floor newer than rules main, so
+against production it refuses main's release as `rollback_refused` (and raises
+androdr-114 after an hour). For the v1.0 battery, serve the pinned tree to the
+debug build through the debug-only loopback override instead (test-adversary
+README, "Signed intel releases"), and run the `intel_integrity` regression
+profile as part of the battery. A custom rule URL can no longer replace an
+existing rule id (it may only add new ones), so pointing Custom Rule URLs at a
+rules branch no longer tests edits to existing rules.
