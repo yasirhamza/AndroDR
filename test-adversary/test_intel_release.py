@@ -270,3 +270,10 @@ def test_ci_path_filter_covers_every_input():
         "app/src/main/res/raw/sigma_androdr_114_intel_integrity.yml",
     ):
         assert path in python, f"{path} missing from the python path filter"
+
+
+def test_readme_requires_the_intel_profile_in_every_release_battery():
+    """--load skips the intel_release scenarios, so the battery must run them explicitly."""
+    readme = (HERE / "README.md").read_text()
+    assert "./test-adversary/run.sh --no-pause --profile intel_integrity" in readme
+    assert "**Release battery (required from v1.0).**" in readme

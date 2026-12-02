@@ -372,8 +372,7 @@ intel_refresh() {
 }
 
 # Loads the pinned release first (so the critical feeds have a fresh success, as on a phone that
-# is up to date: otherwise androdr-114 fires on staleness alone and a "no finding" assertion means
-# nothing), then the scenario's release. Leaves the app running with the scenario's refresh done and
+# is up to date, and each scenario's refusal is the first failure after it), then the scenario's release. Leaves the app running with the scenario's refresh done and
 # its status in $WORKDIR/intel-<id>.txt. Returns non-zero, with the reason on stdout, on any setup failure.
 intel_release_setup() {
     local id="$1" variant="$2" base="$WORKDIR/intel-tree-baseline" tree="$WORKDIR/intel-tree-$id"
