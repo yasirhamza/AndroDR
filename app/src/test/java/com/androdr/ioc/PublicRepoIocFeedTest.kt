@@ -1,6 +1,7 @@
 // app/src/test/java/com/androdr/ioc/PublicRepoIocFeedTest.kt
 package com.androdr.ioc
 
+import com.androdr.integrity.FakeReleaseGate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -12,7 +13,8 @@ class PublicRepoIocFeedTest {
 
     private val feed = PublicRepoIocFeed(
         indicatorDao = io.mockk.mockk(relaxed = true),
-        knownAppEntryDao = io.mockk.mockk(relaxed = true)
+        knownAppEntryDao = io.mockk.mockk(relaxed = true),
+        manifest = com.androdr.integrity.offlineIocManifest()
     )
 
     @Test
@@ -130,7 +132,7 @@ class PublicRepoIocFeedTest {
     }
 
     private fun feedOf(dao: FakeIndicatorDao) =
-        PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true), IocDataManifest(remote))
+        PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true), IocDataManifest(remote, FakeReleaseGate()))
 
     @Test
     fun `every writer populates family, category and reference`() = runBlocking {
@@ -251,7 +253,8 @@ class PublicRepoIocFeedTest {
         feed.update()
         Thread.sleep(2)
         remote = FakeRemote(mapOf("ioc-data/c2-domains.yml" to domainYaml("keep.example")))
-        val result = PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true), IocDataManifest(remote)).update()
+        val result = PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true),
+            IocDataManifest(remote, FakeReleaseGate())).update()
         assertNotNull(dao.lookup("domain", "keep.example"))
         assertNull(dao.lookup("domain", "gone.example"))
         assertEquals(1, result.evicted)
@@ -267,7 +270,8 @@ class PublicRepoIocFeedTest {
             "ioc-data/package-names.yml" to pkgYaml("com.x.z")))
         // Valid YAML whose hash differs from the manifest, so only the hash check can reject it.
         remote.set("ioc-data/c2-domains.yml", domainYaml("tampered.example"))
-        val result = PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true), IocDataManifest(remote)).update()
+        val result = PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true),
+            IocDataManifest(remote, FakeReleaseGate())).update()
         assertNotNull("old domain survives", dao.lookup("domain", "old.example"))
         assertNull(dao.lookup("domain", "new.example"))
         assertNull("the hash check, not the parser, rejected it", dao.lookup("domain", "tampered.example"))
@@ -292,7 +296,8 @@ class PublicRepoIocFeedTest {
         val cache = java.io.File(tmp.root, "campaigns.yml")
         val registry = CampaignRegistry(cache) { bundledCampaignsJson }
         val r = FakeRemote(mapOf("ioc-data/campaigns.yml" to campaignsYaml))
-        PublicRepoIocFeed(FakeIndicatorDao(), io.mockk.mockk(relaxed = true), IocDataManifest(r), registry).update()
+        PublicRepoIocFeed(FakeIndicatorDao(), io.mockk.mockk(relaxed = true),
+            IocDataManifest(r, FakeReleaseGate()), registry).update()
         assertEquals(listOf(Campaign("remoteonly", "Remote Only")), registry.campaigns())
     }
 
@@ -302,7 +307,8 @@ class PublicRepoIocFeedTest {
         val registry = CampaignRegistry(cache) { bundledCampaignsJson }
         val r = FakeRemote(mapOf("ioc-data/campaigns.yml" to campaignsYaml))
         r.set("ioc-data/campaigns.yml", campaignsYaml + "  - key: injected\n    label: Injected\n")
-        PublicRepoIocFeed(FakeIndicatorDao(), io.mockk.mockk(relaxed = true), IocDataManifest(r), registry).update()
+        PublicRepoIocFeed(FakeIndicatorDao(), io.mockk.mockk(relaxed = true),
+            IocDataManifest(r, FakeReleaseGate()), registry).update()
         assertTrue("unverified campaigns.yml must not be cached", !cache.exists())
         assertEquals(CampaignRegistry.parseBundled(bundledCampaignsJson), registry.campaigns())
     }
@@ -317,7 +323,7 @@ class PublicRepoIocFeedTest {
         ))
         val dao = io.mockk.mockk<com.androdr.data.db.IndicatorDao>(relaxed = true)
         io.mockk.coEvery { dao.upsertAll(any()) } throws IllegalStateException("db down")
-        PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true), IocDataManifest(r), registry).update()
+        PublicRepoIocFeed(dao, io.mockk.mockk(relaxed = true), IocDataManifest(r, FakeReleaseGate()), registry).update()
         assertEquals(listOf(Campaign("remoteonly", "Remote Only")), registry.campaigns())
     }
 }

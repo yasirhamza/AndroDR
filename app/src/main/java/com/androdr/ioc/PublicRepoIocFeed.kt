@@ -20,7 +20,7 @@ import javax.inject.Singleton
 class PublicRepoIocFeed @Inject constructor(
     private val indicatorDao: IndicatorDao,
     private val knownAppEntryDao: KnownAppEntryDao,
-    private val manifest: IocDataManifest = IocDataManifest(),
+    private val manifest: IocDataManifest,
     /** Null only in tests that do not exercise the campaign vocabulary. */
     private val campaignRegistry: CampaignRegistry? = null,
 ) {

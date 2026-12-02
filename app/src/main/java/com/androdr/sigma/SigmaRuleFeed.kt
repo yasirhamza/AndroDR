@@ -2,7 +2,11 @@ package com.androdr.sigma
 
 import android.util.Log
 import com.androdr.data.repo.SettingsRepository
+import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.ManifestVerifier
+import com.androdr.integrity.ReleaseGate
+import com.androdr.integrity.ReleaseIndex
+import com.androdr.integrity.ReleaseOutcome
 import com.androdr.util.readTextCapped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,9 +20,28 @@ import javax.inject.Singleton
  * configured in settings. Returns parsed rules for [SigmaRuleEngine.setRemoteRules].
  */
 @Singleton
-class SigmaRuleFeed @Inject constructor(
-    private val settingsRepository: SettingsRepository
+class SigmaRuleFeed(
+    private val settingsRepository: SettingsRepository,
+    private val releaseGate: ReleaseGate,
+    private val textFetcher: TextFetcher,
 ) {
+    @Inject constructor(settingsRepository: SettingsRepository, releaseGate: ReleaseGate) :
+        this(settingsRepository, releaseGate, HttpTextFetcher)
+
+    /** Blocking network seam: the body at a URL, or null on any failure. */
+    fun interface TextFetcher {
+        fun get(url: String): String?
+    }
+
+    /** Why the most recent [fetch] refused the default repo; null = the default repo verified. */
+    @Volatile
+    var lastIntegrity: IntegrityReason? = null
+        private set
+
+    /** The signed release index the most recent [fetch] verified the default repo against; null when it did not. */
+    @Volatile
+    var lastVerifiedIndex: ReleaseIndex? = null
+        private set
 
     /**
      * Remote rule files the most recent [fetch] verified but could not read (#288).
@@ -37,10 +60,21 @@ class SigmaRuleFeed @Inject constructor(
         val allRules = mutableListOf<SigmaRule>()
         val allRejected = mutableListOf<RejectedRuleFile>()
 
-        // Default public repo — manifest REQUIRED (fail closed if absent).
-        fetchFromRepo(DEFAULT_BASE_URL, requireManifest = true).let {
-            allRules.addAll(it.rules)
-            allRejected.addAll(it.rejected)
+        // Default public repo — only under a verified signed release, and manifest REQUIRED
+        // (fail closed if absent). Custom URLs below are independent of the release.
+        when (val outcome = releaseGate.current()) {
+            is ReleaseOutcome.Refused -> {
+                Log.e(TAG, "Default rules refused: ${outcome.reason.code}")
+                lastIntegrity = outcome.reason
+                lastVerifiedIndex = null
+            }
+            is ReleaseOutcome.Verified -> {
+                val fetched = fetchFromRepo(DEFAULT_BASE_URL, requireManifest = true, release = outcome.index)
+                lastIntegrity = fetched.integrity
+                lastVerifiedIndex = if (fetched.integrity == null) outcome.index else null
+                allRules.addAll(fetched.rules)
+                allRejected.addAll(fetched.rejected)
+            }
         }
 
         // Custom rule URLs from settings
@@ -70,15 +104,25 @@ class SigmaRuleFeed @Inject constructor(
         allRules
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private fun fetchFromRepo(baseUrl: String, requireManifest: Boolean): RuleFetch {
+    @Suppress("TooGenericExceptionCaught", "ReturnCount")
+    private fun fetchFromRepo(baseUrl: String, requireManifest: Boolean, release: ReleaseIndex? = null): RuleFetch {
         val rules = mutableListOf<SigmaRule>()
         val rejected = mutableListOf<RejectedRuleFile>()
+        // For the default repo (release != null) every early exit is an integrity failure, not a success.
+        val unreachable = if (release != null) IntegrityReason.RELEASE_UNREACHABLE else null
         try {
-            val manifest = fetchUrl("${baseUrl}rules.txt") ?: return RuleFetch(emptyList(), emptyList())
+            val manifest = textFetcher.get("${baseUrl}rules.txt")
+                ?: return RuleFetch(emptyList(), emptyList(), unreachable)
             val ruleFiles = parseManifest(manifest)
 
-            val hashManifest = fetchUrl("${baseUrl}rules.sha256")
+            val hashManifest = textFetcher.get("${baseUrl}rules.sha256")
+            if (release != null) {
+                if (hashManifest == null) return RuleFetch(emptyList(), emptyList(), unreachable)
+                releaseGate.checkManifest(release, "rules.sha256", hashManifest)?.let {
+                    Log.e(TAG, "rules.sha256 does not match the signed release - refusing default rules")
+                    return RuleFetch(emptyList(), emptyList(), it)
+                }
+            }
             val expectedHashes = if (hashManifest != null) ManifestVerifier.parse(hashManifest) else emptyMap()
             // Fail CLOSED for the trusted default repo: no usable hash manifest means
             // we cannot verify integrity, so we ship nothing rather than accept
@@ -89,23 +133,51 @@ class SigmaRuleFeed @Inject constructor(
             if (expectedHashes.isEmpty() && requireManifest) {
                 Log.e(TAG, "No usable hash manifest (rules.sha256) for $baseUrl — " +
                     "refusing to load unverified rules (fail closed)")
-                return RuleFetch(emptyList(), emptyList())
+                return RuleFetch(emptyList(), emptyList(), unreachable)
             }
 
             // Streamed: each body is verified, parsed and released before the next is
             // fetched, so peak memory is one file, not the whole feed.
-            val fetched = ruleFiles.asSequence().mapNotNull { file -> fetchUrl("$baseUrl$file")?.let { file to it } }
+            val fetched = ruleFiles.asSequence()
+                .mapNotNull { file -> textFetcher.get("$baseUrl$file")?.let { file to it } }
             val loaded = loadRuleFiles(fetched, expectedHashes, requireManifest)
             rules.addAll(loaded.rules)
             rejected.addAll(loaded.rejected)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch rules from $baseUrl: ${e.message}")
+            return RuleFetch(rules, rejected, unreachable)
         }
         return RuleFetch(rules, rejected)
     }
 
+    /** Outcome of the per-file integrity decision. */
+    sealed interface RuleFileDecision {
+        object Accept : RuleFileDecision
+        data class Skip(val reason: String) : RuleFileDecision
+    }
+
+    /** A remote rule file that passed integrity checks and could not be read by this build. */
+    data class RejectedRuleFile(
+        val file: String,
+        /** The `id:` the file declares, when it can be read without parsing the rule. */
+        val ruleId: String?,
+        val reason: String,
+    )
+
+    /**
+     * What one repository yielded: the rules it loaded and the files it could not.
+     * [integrity] is non-null only when a default-repo fetch was refused or did not complete.
+     */
+    data class RuleFetch(
+        val rules: List<SigmaRule>,
+        val rejected: List<RejectedRuleFile>,
+        val integrity: IntegrityReason? = null,
+    )
+
+    /** Production fetcher: plain HTTPS GET, 10 s timeouts, no redirects, 500 KB streaming cap. */
+    private object HttpTextFetcher : TextFetcher {
     @Suppress("TooGenericExceptionCaught")
-    private fun fetchUrl(url: String): String? {
+    override fun get(url: String): String? {
         val conn = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (e: Exception) {
@@ -130,23 +202,7 @@ class SigmaRuleFeed @Inject constructor(
             conn.disconnect()
         }
     }
-
-    /** Outcome of the per-file integrity decision. */
-    sealed interface RuleFileDecision {
-        object Accept : RuleFileDecision
-        data class Skip(val reason: String) : RuleFileDecision
     }
-
-    /** A remote rule file that passed integrity checks and could not be read by this build. */
-    data class RejectedRuleFile(
-        val file: String,
-        /** The `id:` the file declares, when it can be read without parsing the rule. */
-        val ruleId: String?,
-        val reason: String,
-    )
-
-    /** What one repository yielded: the rules it loaded and the files it could not. */
-    data class RuleFetch(val rules: List<SigmaRule>, val rejected: List<RejectedRuleFile>)
 
     companion object {
         private const val TAG = "SigmaRuleFeed"

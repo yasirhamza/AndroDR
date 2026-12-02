@@ -1,7 +1,11 @@
 package com.androdr.ioc
 
 import android.util.Log
+import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.ManifestVerifier
+import com.androdr.integrity.ReleaseGate
+import com.androdr.integrity.ReleaseIndex
+import com.androdr.integrity.ReleaseOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,16 +34,32 @@ object SafeRemoteText : RemoteText {
  * [verified] returns a file's content only when its SHA-256 equals the manifest entry.
  * A missing, unfetchable or empty/corrupt manifest means NO remote file is used.
  * The manifest is cached 10 minutes, and only when it parsed non-empty.
+ *
+ * The manifest itself is only trusted when its SHA-256 equals the entry in the signed release
+ * index ([ReleaseGate]); a refused release or a mismatch yields no hashes at all. The cache is
+ * valid only together with the index it was checked against.
  */
 @Singleton
 class IocDataManifest(
     private val remote: RemoteText,
+    private val releaseGate: ReleaseGate,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    @Inject constructor() : this(SafeRemoteText)
+    @Inject constructor(releaseGate: ReleaseGate) : this(SafeRemoteText, releaseGate)
+
+    /** Why the most recent [hashes] evaluation refused the default repo; null = it verified. */
+    @Volatile
+    var lastIntegrity: IntegrityReason? = null
+        private set
+
+    /** The release index the most recent evaluation verified against; null when it did not. */
+    @Volatile
+    var lastVerifiedIndex: ReleaseIndex? = null
+        private set
 
     private val mutex = Mutex()
     private var cached: Map<String, String>? = null
+    private var cachedIndex: ReleaseIndex? = null
     private var cachedAt = 0L
 
     /** [path] is repo-relative, e.g. `ioc-data/c2-domains.yml`. Null = unusable, keep last good data. */
@@ -81,28 +101,49 @@ class IocDataManifest(
         null
     }
 
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress("TooGenericExceptionCaught", "ReturnCount")
     private suspend fun hashes(): Map<String, String> = mutex.withLock {
-        cached?.let { if (clock() - cachedAt < TTL_MS) return it }
-        val parsed = try {
-            remote.get("${RULES_REPO_BASE_URL}ioc-data.sha256")?.let(ManifestVerifier::parse).orEmpty()
+        val index = when (val outcome = releaseGate.current()) {
+            is ReleaseOutcome.Refused -> return@withLock refuse(outcome.reason)
+            is ReleaseOutcome.Verified -> outcome.index
+        }
+        cached?.let {
+            if (cachedIndex == index && clock() - cachedAt < TTL_MS) return@withLock accept(index, it)
+        }
+        cached = null
+        cachedIndex = null
+        val body = try {
+            remote.get("${RULES_REPO_BASE_URL}$MANIFEST_NAME")
         } catch (c: CancellationException) {
             throw c
         } catch (e: Exception) {
             Log.w(TAG, "Manifest fetch failed: ${e.message}")
-            emptyMap()
-        }
-        if (parsed.isEmpty()) {
-            cached = null
-        } else {
-            cached = parsed
-            cachedAt = clock()
-        }
-        parsed
+            null
+        } ?: return@withLock refuse(IntegrityReason.RELEASE_UNREACHABLE)
+        releaseGate.checkManifest(index, MANIFEST_NAME, body)?.let { return@withLock refuse(it) }
+        val parsed = ManifestVerifier.parse(body)
+        if (parsed.isEmpty()) return@withLock refuse(IntegrityReason.RELEASE_MISMATCH)
+        cached = parsed
+        cachedIndex = index
+        cachedAt = clock()
+        accept(index, parsed)
+    }
+
+    private fun refuse(reason: IntegrityReason): Map<String, String> {
+        lastIntegrity = reason
+        lastVerifiedIndex = null
+        return emptyMap()
+    }
+
+    private fun accept(index: ReleaseIndex, hashes: Map<String, String>): Map<String, String> {
+        lastIntegrity = null
+        lastVerifiedIndex = index
+        return hashes
     }
 
     companion object {
         private const val TAG = "IocDataManifest"
+        private const val MANIFEST_NAME = "ioc-data.sha256"
         private const val TTL_MS = 10 * 60 * 1000L
     }
 }

@@ -27,6 +27,14 @@ sealed interface ReleaseOutcome {
     data class Refused(val reason: IntegrityReason) : ReleaseOutcome
 }
 
+/** What the default-repo fetchers need from the signed release; [SignedReleaseVerifier] is the one implementation. */
+interface ReleaseGate {
+    suspend fun current(): ReleaseOutcome
+
+    /** Null when [manifestBody]'s SHA-256 matches the verified [index] entry for [name]. */
+    fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason?
+}
+
 /** Production fetcher for the release files: [SafeHttpFetch] with a 4 KB cap, enforced while reading. */
 object ReleaseRemoteText : RemoteText {
     internal const val MAX_BYTES = 4096
@@ -49,7 +57,7 @@ class SignedReleaseVerifier(
     private val keys: List<ByteArray>,
     private val buildMin: Long,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : ReleaseGate {
     @Inject constructor(floorStore: ReleaseFloorStore) : this(
         ReleaseRemoteText, floorStore, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION, System::currentTimeMillis,
     )
@@ -58,7 +66,7 @@ class SignedReleaseVerifier(
     private var cached: ReleaseOutcome.Verified? = null
     private var cachedAt = 0L
 
-    suspend fun current(): ReleaseOutcome = mutex.withLock {
+    override suspend fun current(): ReleaseOutcome = mutex.withLock {
         cached?.let { if (clock() - cachedAt < TTL_MS) return it }
         cached = null
         val outcome = fetchAndVerify()
@@ -71,8 +79,7 @@ class SignedReleaseVerifier(
         outcome
     }
 
-    /** Null when [manifestBody]'s SHA-256 matches the verified [index] entry for [name]. */
-    fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason? {
+    override fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason? {
         val expected = index.manifestHashes[name]
         return if (expected != null && ManifestVerifier.sha256(manifestBody).equals(expected, ignoreCase = true)) {
             null

@@ -28,7 +28,8 @@ class IocDataForwardCompatTest {
 
     private val feed = PublicRepoIocFeed(
         indicatorDao = io.mockk.mockk(relaxed = true),
-        knownAppEntryDao = io.mockk.mockk(relaxed = true)
+        knownAppEntryDao = io.mockk.mockk(relaxed = true),
+        manifest = com.androdr.integrity.offlineIocManifest()
     )
 
     private fun iocDataDir(): File {

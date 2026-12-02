@@ -1,5 +1,6 @@
 package com.androdr.ioc
 
+import com.androdr.integrity.FakeReleaseGate
 import android.content.Context
 import android.content.res.Resources
 import io.mockk.every
@@ -37,33 +38,33 @@ class ResolverIocDataVerificationTest {
         val files = filesOf("brand-names.yml", "brand-domains.yml")
         assumeTrue("submodule not checked out", files != null)
         val good = FakeRemote(files!!)
-        assertTrue(BrandImpersonationResolver(context(), IocDataManifest(good)).refresh() > 0)
+        assertTrue(BrandImpersonationResolver(context(), IocDataManifest(good, FakeReleaseGate())).refresh() > 0)
 
         val bad = FakeRemote(files)
         bad.set("ioc-data/brand-names.yml", files["ioc-data/brand-names.yml"] + "\n# tampered\n")
-        assertEquals(0, BrandImpersonationResolver(context(), IocDataManifest(bad)).refresh())
+        assertEquals(0, BrandImpersonationResolver(context(), IocDataManifest(bad, FakeReleaseGate())).refresh())
     }
 
     @Test
     fun `tracker registry accepts verified and ignores tampered content`() = runBlocking {
         val files = filesOf("trackers.yml")
         assumeTrue("submodule not checked out", files != null)
-        val good = TrackerRegistry(context(), IocDataManifest(FakeRemote(files!!)))
+        val good = TrackerRegistry(context(), IocDataManifest(FakeRemote(files!!), FakeReleaseGate()))
         assertTrue(good.refresh() >= TrackerRegistry.MIN_TRACKERS)
 
         val bad = FakeRemote(files)
         bad.set("ioc-data/trackers.yml", files["ioc-data/trackers.yml"] + "\n# tampered\n")
-        assertEquals(0, TrackerRegistry(context(), IocDataManifest(bad)).refresh())
+        assertEquals(0, TrackerRegistry(context(), IocDataManifest(bad, FakeReleaseGate())).refresh())
     }
 
     @Test
     fun `oem resolver accepts verified and ignores tampered content`() = runBlocking {
         val files = filesOf("known-oem-prefixes.yml")
         assumeTrue("submodule not checked out", files != null)
-        assertTrue(OemPrefixResolver(context(), IocDataManifest(FakeRemote(files!!))).refresh() > 0)
+        assertTrue(OemPrefixResolver(context(), IocDataManifest(FakeRemote(files!!), FakeReleaseGate())).refresh() > 0)
 
         val bad = FakeRemote(files)
         bad.set("ioc-data/known-oem-prefixes.yml", files["ioc-data/known-oem-prefixes.yml"] + "\n# tampered\n")
-        assertEquals(0, OemPrefixResolver(context(), IocDataManifest(bad)).refresh())
+        assertEquals(0, OemPrefixResolver(context(), IocDataManifest(bad, FakeReleaseGate())).refresh())
     }
 }

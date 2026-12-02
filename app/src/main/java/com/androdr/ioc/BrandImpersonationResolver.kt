@@ -43,7 +43,7 @@ import javax.inject.Singleton
 @Singleton
 class BrandImpersonationResolver @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val manifest: IocDataManifest = IocDataManifest(),
+    private val manifest: IocDataManifest,
 ) {
 
     /** Pure matching core — constructible without a Context for tests. */

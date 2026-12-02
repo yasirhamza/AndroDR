@@ -99,7 +99,7 @@ class FixtureClassificationCrossCheckTest {
         every { resources.openRawResource(R.raw.known_good_apps) } answers {
             knownGoodAppsFile().inputStream()
         }
-        prefixResolver = OemPrefixResolver(context)
+        prefixResolver = OemPrefixResolver(context, com.androdr.integrity.offlineIocManifest())
         knownAppResolver = KnownAppResolver(mockk(relaxed = true), KnownAppDatabase(context))
     }
 
