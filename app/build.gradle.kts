@@ -109,6 +109,20 @@ android {
 
         buildConfigField("String", "RELEASE_NOTE", "\"$releaseNote\"")
 
+        // Rollback floor baked into the build: the signed release version current in the
+        // pinned rules submodule, so a fresh install cannot be rolled back below it.
+        val releaseIndexFile = rootProject.file("third-party/android-sigma-rules/release.json")
+        check(releaseIndexFile.isFile) {
+            "third-party/android-sigma-rules/release.json is missing: run `git submodule update --init` " +
+                "(the pinned submodule must contain a signed release index)"
+        }
+        val minReleaseVersion = Regex(""""version"\s*:\s*(\d+)""")
+            .find(releaseIndexFile.readText())?.groupValues?.get(1)?.toLongOrNull()
+        check(minReleaseVersion != null && minReleaseVersion > 0) {
+            "Cannot read a positive integer \"version\" from ${releaseIndexFile.path}"
+        }
+        buildConfigField("long", "MIN_RELEASE_VERSION", "${minReleaseVersion}L")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         vectorDrawables {
