@@ -42,19 +42,44 @@ class ReleaseSignatureIntegrityTest {
     private fun repoRoot(): File? = listOf(
         File("third-party/android-sigma-rules"),
         File("../third-party/android-sigma-rules"),
-        File("/home/yasir/AndroDR/third-party/android-sigma-rules"),
-    ).firstOrNull { it.isDirectory }
+    ).firstOrNull { File(it, "release.json").isFile }
 
+    /** Pinned submodule files, or skip locally when absent. Under CI (env `CI` set) absence is a failure. */
     private fun pinned(): Pinned {
         val root = repoRoot()
-        assumeTrue("android-sigma-rules submodule not checked out - skipping", root != null)
-        requireNotNull(root)
         val needed = listOf(
             "release.json", "release.json.sig", "rules.sha256", "ioc-data.sha256", "validation/allowed_signers",
         )
-        assumeTrue("pinned release files missing - skipping", needed.all { File(root, it).isFile })
-        return Pinned(root)
+        val complete = root != null && needed.all { File(root, it).isFile }
+        if (!complete && System.getenv("CI") != null) {
+            fail("android-sigma-rules submodule (with its signed release) is missing in CI - checked nothing")
+        }
+        assumeTrue("android-sigma-rules submodule not checked out - skipping", complete)
+        return Pinned(requireNotNull(root))
     }
+
+    // Committed fixtures: a real owner-signed release, so the negative gates never skip.
+    private val fixtureDir = File("src/test/resources/release-sig")
+    private val fixtureRelease get() = File(fixtureDir, "yubikey-release.json").readBytes()
+    private val fixtureSig get() = File(fixtureDir, "yubikey-release.json.sig").readText()
+    private val fixtureKeyBlob get() = File(fixtureDir, "yubikey-primary.pub").readText().trim().split(' ')[1]
+    private val fixtureRulesManifest = "fixture rules manifest\n"
+    private val fixtureIocManifest = "fixture ioc manifest\n"
+
+    private fun signers(vararg blobs: String) = blobs.joinToString("") {
+        "$PRINCIPAL namespaces=\"$NAMESPACE\" sk-ssh-ed25519@openssh.com $it comment\n"
+    }
+
+    private fun bakedSigners() =
+        signers(*ReleaseKeys.blobs().map { Base64.getEncoder().encodeToString(it) }.toTypedArray())
+
+    private fun fixtureIndex() = ReleaseIndex(
+        1L,
+        mapOf(
+            "rules.sha256" to ManifestVerifier.sha256(fixtureRulesManifest),
+            "ioc-data.sha256" to ManifestVerifier.sha256(fixtureIocManifest),
+        ),
+    )
 
     private fun assertNoProblems(prefix: String, problems: List<String>) {
         val mine = problems.filter { it.startsWith(prefix) }
@@ -102,40 +127,47 @@ class ReleaseSignatureIntegrityTest {
     }
 
     @Test
+    fun `fixture release verifies and consistent in-test manifests and signers pass`() {
+        assertEquals(emptyList<String>(), checkSignature(fixtureRelease, fixtureSig))
+        assertEquals(
+            emptyList<String>(),
+            checkHashes(fixtureIndex(), fixtureRulesManifest, fixtureIocManifest),
+        )
+        assertEquals(emptyList<String>(), checkSigners(bakedSigners()))
+    }
+
+    @Test
     fun `a one-byte-altered rules manifest is flagged`() {
-        val p = pinned()
-        val altered = p.rules.replaceFirst(p.rules[0], if (p.rules[0] == 'a') 'b' else 'a')
-        assertTrue(p.problems(rules = altered).any { it.startsWith("HASH") && it.contains("rules.sha256") })
+        val altered = fixtureRulesManifest.replaceFirst('f', 'g')
+        val problems = checkHashes(fixtureIndex(), altered, fixtureIocManifest)
+        assertTrue(problems.any { it.startsWith("HASH") && it.contains("rules.sha256") })
     }
 
     @Test
     fun `a tampered release json is flagged`() {
-        val p = pinned()
-        val tampered = p.release.copyOf().also { it[it.size - 3] = (it[it.size - 3] + 1).toByte() }
-        assertTrue(p.problems(release = tampered).any { it.startsWith("SIGNATURE") })
+        val tampered = fixtureRelease.copyOf().also { it[it.size - 3] = (it[it.size - 3] + 1).toByte() }
+        assertTrue(checkSignature(tampered, fixtureSig).any { it.startsWith("SIGNATURE") })
     }
 
     @Test
     fun `a swapped key in allowed_signers is flagged`() {
-        val p = pinned()
-        val lines = p.allowedSigners.lines().filter { it.isNotBlank() }
-        val primaryBlob = lines[0].split(' ')[3]
-        val swapped = lines[1].split(' ').toMutableList().also { it[3] = primaryBlob }.joinToString(" ")
-        assertTrue(p.problems(allowedSigners = lines[0] + "\n" + swapped + "\n").any { it.startsWith("SIGNERS") })
+        val primary = Base64.getEncoder().encodeToString(ReleaseKeys.blobs()[0])
+        assertTrue(checkSigners(signers(primary, primary)).any { it.startsWith("SIGNERS") })
+        assertTrue(checkSigners(signers(primary)).any { it.startsWith("SIGNERS") })
+        assertEquals(primary, fixtureKeyBlob)
     }
 
     @Test
     fun `an allowed_signers line with wrong principal or namespace is flagged`() {
-        val p = pinned()
-        val badPrincipal = p.allowedSigners.replace("androdr-release ", "someone-else ")
-        assertTrue(p.problems(allowedSigners = badPrincipal).any { it.startsWith("SIGNERS") })
-        val badNamespace = p.allowedSigners.replace("androdr-intel-release", "git")
-        assertTrue(p.problems(allowedSigners = badNamespace).any { it.startsWith("SIGNERS") })
+        val badPrincipal = bakedSigners().replace("$PRINCIPAL ", "someone-else ")
+        assertTrue(checkSigners(badPrincipal).any { it.startsWith("SIGNERS") })
+        val badNamespace = bakedSigners().replace(NAMESPACE, "git")
+        assertTrue(checkSigners(badNamespace).any { it.startsWith("SIGNERS") })
     }
 
     companion object {
-        private const val NAMESPACE = "androdr-intel-release"
-        private const val PRINCIPAL = "androdr-release"
+        const val NAMESPACE = "androdr-intel-release"
+        const val PRINCIPAL = "androdr-release"
         private const val FIELDS_PER_LINE = 5 // principal options keytype blob comment
 
         /**
@@ -149,38 +181,49 @@ class ReleaseSignatureIntegrityTest {
             iocManifest: String,
             allowedSigners: String,
         ): List<String> {
-            val problems = mutableListOf<String>()
-
-            val sig = SshSig.verify(sigArmored, releaseBytes, NAMESPACE, ReleaseKeys.blobs())
-            if (sig is SshSig.Result.Invalid) problems += "SIGNATURE: release.json does not verify (${sig.why})"
-
             val index = ReleaseIndex.parse(releaseBytes)
-            if (index == null) {
-                problems += "HASH: release.json does not parse as a format-1 release index"
+            val hashProblems = if (index == null) {
+                listOf("HASH: release.json does not parse as a format-1 release index")
             } else {
-                mapOf("rules.sha256" to rulesManifest, "ioc-data.sha256" to iocManifest).forEach { (name, text) ->
-                    val actual = ManifestVerifier.sha256(text)
-                    if (index.manifestHashes[name] != actual) {
-                        problems += "HASH: $name signed=${index.manifestHashes[name]} actual=$actual"
-                    }
+                checkHashes(index, rulesManifest, iocManifest)
+            }
+            return checkSignature(releaseBytes, sigArmored) + hashProblems + checkSigners(allowedSigners)
+        }
+
+        fun checkSignature(releaseBytes: ByteArray, sigArmored: String): List<String> {
+            val sig = SshSig.verify(sigArmored, releaseBytes, NAMESPACE, ReleaseKeys.blobs())
+            return if (sig is SshSig.Result.Invalid) {
+                listOf("SIGNATURE: release.json does not verify (${sig.why})")
+            } else {
+                emptyList()
+            }
+        }
+
+        fun checkHashes(index: ReleaseIndex, rulesManifest: String, iocManifest: String): List<String> =
+            mapOf("rules.sha256" to rulesManifest, "ioc-data.sha256" to iocManifest).mapNotNull { (name, text) ->
+                val actual = ManifestVerifier.sha256(text)
+                if (index.manifestHashes[name] != actual) {
+                    "HASH: $name signed=${index.manifestHashes[name]} actual=$actual"
+                } else {
+                    null
                 }
             }
 
+        fun checkSigners(allowedSigners: String): List<String> {
+            val problems = mutableListOf<String>()
             val lines = allowedSigners.lines().filter { it.isNotBlank() }
-            val fieldsOk = lines.all { it.split(' ').size == FIELDS_PER_LINE }
-            if (!fieldsOk) {
-                problems += "SIGNERS: allowed_signers line is not '<principal> <options> <keytype> <key> <comment>'"
-            } else {
-                for (line in lines) {
-                    val f = line.split(' ')
-                    if (f[0] != PRINCIPAL) problems += "SIGNERS: principal '${f[0]}' != '$PRINCIPAL'"
-                    val wantOptions = "namespaces=\"$NAMESPACE\""
-                    if (f[1] != wantOptions) problems += "SIGNERS: options '${f[1]}' != $wantOptions"
-                }
-                val listed = lines.map { Base64.getDecoder().decode(it.split(' ')[3]).toList() }.toSet()
-                val baked = ReleaseKeys.blobs().map { it.toList() }.toSet()
-                if (listed != baked) problems += "SIGNERS: allowed_signers keys differ from ReleaseKeys"
+            if (!lines.all { it.split(' ').size == FIELDS_PER_LINE }) {
+                return listOf("SIGNERS: allowed_signers line is not '<principal> <options> <keytype> <key> <comment>'")
             }
+            for (line in lines) {
+                val f = line.split(' ')
+                if (f[0] != PRINCIPAL) problems += "SIGNERS: principal '${f[0]}' != '$PRINCIPAL'"
+                val wantOptions = "namespaces=\"$NAMESPACE\""
+                if (f[1] != wantOptions) problems += "SIGNERS: options '${f[1]}' != $wantOptions"
+            }
+            val listed = lines.map { Base64.getDecoder().decode(it.split(' ')[3]).toList() }.toSet()
+            val baked = ReleaseKeys.blobs().map { it.toList() }.toSet()
+            if (listed != baked) problems += "SIGNERS: allowed_signers keys differ from ReleaseKeys"
             return problems
         }
     }
