@@ -117,8 +117,8 @@ class FeedHealthRecorder(
 
     /**
      * Keeps the critical feeds' mismatch start in step with the row just written: a
-     * release_mismatch that follows anything else starts the clock, a repeat keeps it, and
-     * every other outcome clears it. Runs only after the row write succeeded. Never throws.
+     * release_mismatch that follows anything else (or finds no start recorded) starts the clock,
+     * a repeat keeps it, and every other outcome clears it. Runs only after the row write succeeded. Never throws.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun trackMismatch(feedId: String, error: String?, priorError: String?, now: Long) {
@@ -127,8 +127,10 @@ class FeedHealthRecorder(
         try {
             when {
                 error != mismatch -> mismatchTracker.setSince(feedId, null)
-                priorError != mismatch -> mismatchTracker.setSince(feedId, now)
-                // A repeat mismatch keeps the original start.
+                // A repeat keeps the original start, unless none was recorded (a lost tracker write,
+                // or a row from before this build): then start now, or it could never escalate.
+                priorError != mismatch || mismatchTracker.since(feedId) == null ->
+                    mismatchTracker.setSince(feedId, now)
             }
         } catch (e: Exception) {
             Log.w(TAG, "mismatch tracker update failed for $feedId: ${e.message}")

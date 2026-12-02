@@ -235,4 +235,27 @@ class FeedHealthRecorderTest {
             .write(FeedHealthRecorder.FEED_CVE, IntegrityReason.RELEASE_MISMATCH)
         assertTrue(tracker.values.isEmpty())
     }
+
+    @Test
+    fun `a mismatch row with no recorded start gets one on the next mismatch and then escalates`() = runTest {
+        // Row already release_mismatch (an earlier build, or a lost tracker write), tracker empty.
+        val dao = FakeFeedHealthDao()
+        dao.upsert(FeedHealth(critical, lastAttemptAt = 1, lastSuccessAt = 0, lastError = "release_mismatch",
+            consecutiveFailures = 3))
+        val tracker = FakeMismatchTracker()
+        var now = 1_000L
+        val recorder = FeedHealthRecorder(dao, tracker) { now }
+
+        recorder.write(critical, IntegrityReason.RELEASE_MISMATCH)
+        assertEquals(1_000L, tracker.since(critical))
+
+        now += com.androdr.integrity.IntegrityStatus.MISMATCH_ESCALATE_MS
+        recorder.write(critical, IntegrityReason.RELEASE_MISMATCH)
+        assertEquals("a repeat keeps the repaired start", 1_000L, tracker.since(critical))
+        assertTrue(
+            com.androdr.integrity.IntegrityStatus.isSecurityFailure(
+                dao.getAll(), tracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS), now,
+            ),
+        )
+    }
 }
