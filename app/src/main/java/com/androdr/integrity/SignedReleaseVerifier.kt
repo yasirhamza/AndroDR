@@ -1,5 +1,6 @@
 package com.androdr.integrity
 
+import android.os.SystemClock
 import android.util.Log
 import com.androdr.BuildConfig
 import com.androdr.ioc.CappedRemoteText
@@ -51,10 +52,12 @@ class SignedReleaseVerifier(
     private val floorStore: ReleaseFloorStore,
     private val keys: List<ByteArray>,
     private val buildMin: Long,
-    private val clock: () -> Long = System::currentTimeMillis,
+    /** Monotonic ms for the cache age only (never persisted); production is SystemClock.elapsedRealtime. */
+    private val clock: () -> Long,
 ) : ReleaseGate {
     @Inject constructor(floorStore: ReleaseFloorStore) : this(
-        CappedRemoteText(MAX_BYTES), floorStore, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION, System::currentTimeMillis,
+        CappedRemoteText(MAX_BYTES), floorStore, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION,
+        SystemClock::elapsedRealtime,
     )
 
     private val mutex = Mutex()
@@ -62,7 +65,8 @@ class SignedReleaseVerifier(
     private var cachedAt = 0L
 
     override suspend fun current(): ReleaseOutcome = mutex.withLock {
-        cached?.let { if (clock() - cachedAt < TTL_MS) return it }
+        // An age below zero (a clock that went backwards) is not fresh.
+        cached?.let { if (clock() - cachedAt in 0 until TTL_MS) return it }
         cached = null
         val outcome = fetchAndVerify()
         if (outcome is ReleaseOutcome.Verified) {

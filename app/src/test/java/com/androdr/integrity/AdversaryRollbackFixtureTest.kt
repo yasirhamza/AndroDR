@@ -41,7 +41,7 @@ class AdversaryRollbackFixtureTest {
             override suspend fun get() = 0L
             override suspend fun raiseTo(version: Long) = Unit
         }
-        val outcome = SignedReleaseVerifier(remote, floor, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION)
+        val outcome = SignedReleaseVerifier(remote, floor, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION) { 0L }
             .current()
         assertEquals(ReleaseOutcome.Refused(IntegrityReason.ROLLBACK_REFUSED), outcome)
     }

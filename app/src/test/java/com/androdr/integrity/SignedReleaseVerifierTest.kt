@@ -133,6 +133,27 @@ class SignedReleaseVerifierTest {
         assertEquals(50L, floor.get())
     }
 
+    @Test fun `a clock that goes backwards expires the cache instead of extending it`() = runBlocking {
+        var now = 10 * 60 * 1000L
+        val r = remoteFor(indexJson())
+        val v = verifier(r, clock = { now })
+        v.current()
+        val afterFirst = r.calls
+        now = 0L
+        v.current()
+        assertTrue("an age below zero is not fresh", r.calls > afterFirst)
+    }
+
+    @Test fun `production cache age uses the monotonic clock`() {
+        val src = listOf(
+            java.io.File("src/main/java/com/androdr/integrity/SignedReleaseVerifier.kt"),
+            java.io.File("app/src/main/java/com/androdr/integrity/SignedReleaseVerifier.kt"),
+        ).first { it.isFile }.readText()
+        val injected = src.substringAfter("@Inject constructor").substringBefore("\n    )")
+        assertTrue(injected, "SystemClock::elapsedRealtime" in injected)
+        assertTrue("System::currentTimeMillis" !in src)
+    }
+
     @Test fun `verified result cached for 10 minutes, refused never cached`() = runBlocking {
         var now = 0L
         val r = remoteFor(indexJson())
