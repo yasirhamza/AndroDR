@@ -8,6 +8,7 @@ import com.androdr.integrity.ReleaseCheck
 import com.androdr.integrity.ReleaseGate
 import com.androdr.integrity.ReleaseIndex
 import com.androdr.integrity.ReleaseOutcome
+import com.androdr.ioc.RulesRepoEndpoint
 import com.androdr.util.readTextCapped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -72,7 +73,8 @@ class SigmaRuleFeed(
                 ReleaseCheck(outcome.reason, null)
             }
             is ReleaseOutcome.Verified -> {
-                val fetched = fetchFromRepo(DEFAULT_BASE_URL, requireManifest = true, release = outcome.index)
+                val fetched =
+                    fetchFromRepo(RulesRepoEndpoint.baseUrl(), requireManifest = true, release = outcome.index)
                 allRules.addAll(fetched.rules)
                 allRejected.addAll(fetched.rejected)
                 ReleaseCheck(fetched.integrity, if (fetched.integrity == null) outcome.index else null)
@@ -213,8 +215,6 @@ class SigmaRuleFeed(
 
     companion object {
         private const val TAG = "SigmaRuleFeed"
-        private const val DEFAULT_BASE_URL =
-            "https://raw.githubusercontent.com/android-sigma-rules/rules/main/"
         private const val TIMEOUT_MS = 10_000
         private const val MAX_RESPONSE_SIZE = 500_000 // 500 KB per rule file
         private const val TOO_DEEP = "nested too deeply to parse"

@@ -2,8 +2,8 @@ package com.androdr.integrity
 
 import android.util.Log
 import com.androdr.BuildConfig
-import com.androdr.ioc.RULES_REPO_BASE_URL
 import com.androdr.ioc.RemoteText
+import com.androdr.ioc.RulesRepoEndpoint
 import com.androdr.ioc.SafeHttpFetch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -118,7 +118,7 @@ class SignedReleaseVerifier(
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun fetch(file: String): String? = try {
-        remote.get("$RULES_REPO_BASE_URL$file")
+        remote.get("${RulesRepoEndpoint.baseUrl()}$file")
     } catch (c: CancellationException) {
         throw c
     } catch (e: Exception) {

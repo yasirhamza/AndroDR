@@ -13,7 +13,11 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Shared base URL for every default-repo fetcher, so manifest and files cannot drift apart. */
+/**
+ * The default rules repo. Fetchers never read this directly: they call [RulesRepoEndpoint.baseUrl],
+ * one per build type (`src/release` returns this constant; `src/debug` lets the adversary harness
+ * point a debug build at a local server). Manifest, files and release index cannot drift apart.
+ */
 const val RULES_REPO_BASE_URL = "https://raw.githubusercontent.com/android-sigma-rules/rules/main/"
 
 /** Network seam: returns the body at [url], or null on any failure. */
@@ -95,7 +99,7 @@ class IocDataManifest(
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun fetchBody(path: String): String? = try {
-        remote.get("$RULES_REPO_BASE_URL$path")
+        remote.get("${RulesRepoEndpoint.baseUrl()}$path")
     } catch (c: CancellationException) {
         throw c
     } catch (e: Exception) {
@@ -121,7 +125,7 @@ class IocDataManifest(
         cached = null
         cachedIndex = null
         val body = try {
-            remote.get("${RULES_REPO_BASE_URL}$MANIFEST_NAME")
+            remote.get("${RulesRepoEndpoint.baseUrl()}$MANIFEST_NAME")
         } catch (c: CancellationException) {
             throw c
         } catch (e: Exception) {
