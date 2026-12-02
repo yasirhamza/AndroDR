@@ -1,1 +1,2 @@
 app/src/main/res/raw/telemetry_dict_*.txt -text
+app/src/test/resources/release-sig/yubikey-* -text

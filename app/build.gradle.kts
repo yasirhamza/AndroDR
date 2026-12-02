@@ -311,6 +311,14 @@ dependencies {
     // YAML parsing (SIGMA rule engine)
     implementation(libs.snakeyaml.engine)
 
+    // Ed25519 verify for signed intel releases (SshSig). Pinned strictly: Robolectric brings
+    // bcprov-jdk18on 1.78.1 onto the test classpath, and this pin also wins there.
+    // Policy: a fix exists -> bump, never suppress. Gate: BouncyCastleTestClasspathTest.
+    implementation(libs.bouncycastle.bcprov) {
+        version { strictly(libs.versions.bouncycastle.get()) }
+        because("GHSA-574f-3g2m-x479, GHSA-9pwp-9qqc-pr26 (critical), GHSA-qp49-qgx5-5m26 (high): fixed in 1.85")
+    }
+
     // Debug tooling
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -336,12 +344,6 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     robolectricAndroidAll(libs.robolectric.android.all)
     constraints {
-        // Robolectric 4.14.1 brings bcprov-jdk18on 1.78.1 (test classpath only, never in the APK).
-        // Policy: a fix exists -> bump, never suppress. Gate: BouncyCastleTestClasspathTest.
-        testImplementation(libs.bouncycastle.bcprov) {
-            version { strictly(libs.versions.bouncycastle.get()) }
-            because("GHSA-574f-3g2m-x479, GHSA-9pwp-9qqc-pr26 (critical), GHSA-qp49-qgx5-5m26 (high): fixed in 1.85")
-        }
         // Robolectric 4.14.1 brings guava 33.3.1-jre (test classpath only; the APK ships only
         // listenablefuture:1.0). Gate: GuavaTestClasspathTest.
         testImplementation(libs.guava) {
