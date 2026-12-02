@@ -1,0 +1,27 @@
+# Fixture for androdr-114: stale or unverifiable threat intelligence (AndroDR #245).
+# The rule fires on a verification failure OR on at least one stale critical feed.
+# Non-critical staleness (intel_stale_feed_count) alone must not fire.
+rule_file: sigma_androdr_114_intel_integrity.yml
+service: device_auditor
+
+true_positives:
+  - intel_integrity_failure: true
+    intel_stale_critical_count: 0
+    intel_stale_feed_count: 0
+  - intel_integrity_failure: false
+    intel_stale_critical_count: 1
+    intel_stale_feed_count: 1
+  - intel_integrity_failure: false
+    intel_stale_critical_count: 2
+    intel_stale_feed_count: 3
+  - intel_integrity_failure: true
+    intel_stale_critical_count: 1
+    intel_stale_feed_count: 1
+
+true_negatives:
+  - intel_integrity_failure: false
+    intel_stale_critical_count: 0
+    intel_stale_feed_count: 0
+  - intel_integrity_failure: false
+    intel_stale_critical_count: 0
+    intel_stale_feed_count: 2

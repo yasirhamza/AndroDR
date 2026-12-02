@@ -6,10 +6,15 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.DeviceTelemetry
 import com.androdr.data.model.TelemetrySource
 import com.androdr.data.repo.CveRepository
+import com.androdr.integrity.IntegrityStatus
+import com.androdr.integrity.MismatchTracker
+import com.androdr.ioc.FeedHealthRecorder
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -19,10 +24,54 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DeviceAuditor @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val cveRepository: CveRepository
+class DeviceAuditor(
+    private val context: Context,
+    private val cveRepository: CveRepository,
+    private val feedHealthDao: FeedHealthDao,
+    private val mismatchTracker: MismatchTracker,
+    private val clock: () -> Long,
 ) {
+    @Inject constructor(
+        @ApplicationContext context: Context,
+        cveRepository: CveRepository,
+        feedHealthDao: FeedHealthDao,
+        mismatchTracker: MismatchTracker,
+    ) : this(context, cveRepository, feedHealthDao, mismatchTracker, System::currentTimeMillis)
+
+    /** Threat-intel freshness and integrity posture fields (#245). */
+    internal data class IntelFields(
+        val staleFeedCount: Int = 0,
+        val staleCriticalCount: Int = 0,
+        val integrityFailure: Boolean = false,
+    )
+
+    /**
+     * Derives the `intel_*` fields from feed_health. Thresholds and the failure verdict come from
+     * [FeedHealthRecorder.isStale] and [IntegrityStatus.isSecurityFailure]; nothing is duplicated
+     * here. A read failure degrades to zero/false (logged) rather than aborting the audit.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    internal suspend fun collectIntelFields(): IntelFields = try {
+        val now = clock()
+        val rows = feedHealthDao.getAll()
+        val stale = rows.filter {
+            FeedHealthRecorder.isStale(it.feedId, it.lastSuccessAt, it.consecutiveFailures, now)
+        }
+        IntelFields(
+            staleFeedCount = stale.size,
+            staleCriticalCount = stale.count { it.feedId in FeedHealthRecorder.CRITICAL_FEEDS },
+            integrityFailure = IntegrityStatus.isSecurityFailure(
+                rows,
+                mismatchTracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS),
+                now,
+            ),
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "collectIntelFields: feed health read failed: ${e.message}")
+        IntelFields()
+    }
 
     private companion object {
         private const val TAG = "DeviceAuditor"
@@ -105,6 +154,8 @@ class DeviceAuditor @Inject constructor(
 
         val screenLockEnabled = !noScreenLock
 
+        val intel = collectIntelFields()
+
         // Single telemetry record with all device posture fields — SIGMA rules
         // evaluate against this one record, each rule matching its own field(s).
         listOf(DeviceTelemetry(
@@ -120,6 +171,9 @@ class DeviceAuditor @Inject constructor(
             wifiAdbEnabled = wifiAdbEnabled,
             unpatchedCveCount = unpatchedCves.size,
             unpatchedCves = unpatchedCves,
+            intelStaleFeedCount = intel.staleFeedCount,
+            intelStaleCriticalCount = intel.staleCriticalCount,
+            intelIntegrityFailure = intel.integrityFailure,
             source = TelemetrySource.LIVE_SCAN,
         ))
     }

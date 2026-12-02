@@ -1,0 +1,32 @@
+title: Threat intelligence could not be verified
+id: androdr-114
+status: production
+description: >
+    The device's threat-intelligence feeds are stale, or the signed release
+    that carries them failed verification. Detection coverage may be
+    out of date or the update channel may be tampered with.
+author: AndroDR
+date: 2026/12/02
+tags:
+    - attack.t1554
+logsource:
+    product: androdr
+    service: device_auditor
+detection:
+    integrity_failure:
+        intel_integrity_failure: true
+    stale_critical:
+        intel_stale_critical_count|gte: 1
+    condition: integrity_failure or stale_critical
+level: medium
+category: device_posture
+report_safe_state: true
+display:
+    category: device_posture
+    icon: shield_alert
+    triggered_title: "Threat intelligence could not be verified"
+    safe_title: "Threat intelligence verified and current"
+    evidence_type: none
+remediation:
+    - "AndroDR could not verify its latest threat intelligence. Connect to a trusted network and tap Update in Settings. If this persists on several networks, report it at the AndroDR issue tracker."
+validation:
