@@ -97,7 +97,6 @@ class SignedReleaseVerifierTest {
     @Test fun `version below floor gives rollback_refused`() = runBlocking {
         val o = verifier(remoteFor(indexJson(version = 49)), FakeFloor(50)).current()
         assertEquals(IntegrityReason.ROLLBACK_REFUSED, refusedReason(o))
-        assertTrue(refusedReason(o).securityClass)
     }
 
     @Test fun `version equal to floor is accepted`() = runBlocking {
@@ -120,10 +119,9 @@ class SignedReleaseVerifierTest {
         assertTrue(o is ReleaseOutcome.Verified)
     }
 
-    @Test fun `fresh install offline is unreachable not security`() = runBlocking {
+    @Test fun `fresh install offline is release_unreachable`() = runBlocking {
         val o = verifier(FakeRemote(), FakeFloor(0)).current()
         assertEquals(IntegrityReason.RELEASE_UNREACHABLE, refusedReason(o))
-        assertFalse(refusedReason(o).securityClass)
     }
 
     @Test fun `floor is not raised by current, only by commit`() = runBlocking {

@@ -3,9 +3,10 @@ package com.androdr.ioc
 import android.util.Log
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
+import com.androdr.integrity.FailureRun
+import com.androdr.integrity.FailureRunTracker
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.IntegrityStatus
-import com.androdr.integrity.IntegrityTracker
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,11 +34,11 @@ import javax.inject.Singleton
 @Singleton
 class FeedHealthRecorder(
     private val feedHealthDao: FeedHealthDao,
-    private val integrityTracker: IntegrityTracker,
+    private val runTracker: FailureRunTracker,
     private val clock: () -> Long,
 ) {
-    @Inject constructor(feedHealthDao: FeedHealthDao, integrityTracker: IntegrityTracker) :
-        this(feedHealthDao, integrityTracker, System::currentTimeMillis)
+    @Inject constructor(feedHealthDao: FeedHealthDao, runTracker: FailureRunTracker) :
+        this(feedHealthDao, runTracker, System::currentTimeMillis)
 
     /**
      * Run [block] and record health for [feedId]. [succeeded] maps the block's
@@ -93,7 +94,7 @@ class FeedHealthRecorder(
             Log.w(TAG, "feed_health upsert failed for $feedId (success): ${e.message}")
             return
         }
-        trackIntegrity(feedId, error = null, priorError = null, now = now)
+        trackRuns(feedId, error = null, prior = null, now = now)
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -115,30 +116,44 @@ class FeedHealthRecorder(
             Log.w(TAG, "feed_health upsert failed for $feedId (failure): ${e.message}")
             return
         }
-        trackIntegrity(feedId, error = error, priorError = prior?.lastError, now = now)
+        trackRuns(feedId, error = error, prior = prior, now = now)
     }
 
     /**
-     * Keeps the critical feeds' integrity-failure start in step with the row just written. An
-     * escalating integrity reason ([IntegrityStatus.ESCALATING_CODES]) starts the clock when the
-     * prior row held none, or when no start is recorded (a lost tracker write, or a row from an
-     * earlier build); consecutive ones keep it even if the code changes; any other outcome
-     * (success, outage, generic or thrown failure) clears it. Runs only after the row write
-     * succeeded. Never throws.
+     * Keeps the critical feeds' [FailureRun] starts in step with the row just written ([error] null
+     * = success, [prior] = the row before it). A success clears both runs.
+     * - [FailureRun.ANY] starts on the first failure of any kind after a success (or with no prior
+     *   row), and whenever no start is recorded; later failures keep it.
+     * - [FailureRun.INTEGRITY] starts on an integrity-class reason ([IntegrityStatus.INTEGRITY_CODES])
+     *   when the prior row held none, or when no start is recorded (a lost tracker write, or a row
+     *   from an earlier build); consecutive ones keep it even if the code changes; any other failure
+     *   clears it.
+     * A kept start later than [now] (the wall clock went backwards) restarts at [now]. Runs only after
+     * the row write succeeded. Never throws.
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun trackIntegrity(feedId: String, error: String?, priorError: String?, now: Long) {
+    private suspend fun trackRuns(feedId: String, error: String?, prior: FeedHealth?, now: Long) {
         if (feedId !in CRITICAL_FEEDS) return
-        val codes = IntegrityStatus.ESCALATING_CODES
+        val codes = IntegrityStatus.INTEGRITY_CODES
         try {
-            when {
-                error !in codes -> integrityTracker.setSince(feedId, null)
-                priorError !in codes || integrityTracker.since(feedId) == null ->
-                    integrityTracker.setSince(feedId, now)
+            if (error == null) {
+                FailureRun.entries.forEach { runTracker.setSince(it, feedId, null) }
+                return
+            }
+            keepOrStart(FailureRun.ANY, feedId, restart = prior == null || prior.lastError == null, now)
+            if (error in codes) {
+                keepOrStart(FailureRun.INTEGRITY, feedId, restart = prior?.lastError !in codes, now)
+            } else {
+                runTracker.setSince(FailureRun.INTEGRITY, feedId, null)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "integrity tracker update failed for $feedId: ${e.message}")
+            Log.w(TAG, "failure run update failed for $feedId: ${e.message}")
         }
+    }
+
+    private suspend fun keepOrStart(run: FailureRun, feedId: String, restart: Boolean, now: Long) {
+        val stored = runTracker.since(run, feedId)
+        if (restart || stored == null || stored > now) runTracker.setSince(run, feedId, now)
     }
 
     private fun nowMs(): Long = clock()

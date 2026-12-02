@@ -10,8 +10,9 @@ import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.DeviceTelemetry
 import com.androdr.data.model.TelemetrySource
 import com.androdr.data.repo.CveRepository
+import com.androdr.integrity.FailureRun
+import com.androdr.integrity.FailureRunTracker
 import com.androdr.integrity.IntegrityStatus
-import com.androdr.integrity.IntegrityTracker
 import com.androdr.ioc.FeedHealthRecorder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -24,52 +25,30 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DeviceAuditor(
-    private val context: Context,
+class DeviceAuditor @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val cveRepository: CveRepository,
     private val feedHealthDao: FeedHealthDao,
-    private val integrityTracker: IntegrityTracker,
-    private val clock: () -> Long,
+    private val runTracker: FailureRunTracker,
 ) {
-    @Inject constructor(
-        @ApplicationContext context: Context,
-        cveRepository: CveRepository,
-        feedHealthDao: FeedHealthDao,
-        integrityTracker: IntegrityTracker,
-    ) : this(context, cveRepository, feedHealthDao, integrityTracker, System::currentTimeMillis)
-
-    /** Threat-intel freshness and integrity posture fields (#245). */
-    internal data class IntelFields(
-        val staleFeedCount: Int = 0,
-        val staleCriticalCount: Int = 0,
-        val integrityFailure: Boolean = false,
-    )
-
     /**
-     * Derives the `intel_*` fields from feed_health. Thresholds and the failure verdict come from
-     * [FeedHealthRecorder.isStale] and [IntegrityStatus.isSecurityFailure]; nothing is duplicated
-     * here. A read failure degrades to zero/false (logged) rather than aborting the audit.
+     * The `intel_*` facts (#245, #238): how long the critical feeds' current integrity-class and
+     * any-kind failure runs have been re-observed ([IntegrityStatus.facts]). Thresholds are
+     * androdr-114's. A read failure degrades to zeros (logged) rather than aborting the audit.
      */
     @Suppress("TooGenericExceptionCaught")
-    internal suspend fun collectIntelFields(): IntelFields = try {
-        val now = clock()
-        val rows = feedHealthDao.getAll()
-        val stale = rows.filter {
-            FeedHealthRecorder.isStale(it.feedId, it.lastSuccessAt, it.consecutiveFailures, now)
-        }
-        IntelFields(
-            staleFeedCount = stale.size,
-            staleCriticalCount = stale.count { it.feedId in FeedHealthRecorder.CRITICAL_FEEDS },
-            integrityFailure = IntegrityStatus.isSecurityFailure(
-                rows,
-                integrityTracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS),
-            ),
+    internal suspend fun collectIntelFields(): IntegrityStatus.Facts = try {
+        val critical = FeedHealthRecorder.CRITICAL_FEEDS
+        IntegrityStatus.facts(
+            feedHealthDao.getAll(),
+            integritySince = runTracker.sinceFor(FailureRun.INTEGRITY, critical),
+            failureSince = runTracker.sinceFor(FailureRun.ANY, critical),
         )
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "collectIntelFields: feed health read failed: ${e.message}")
-        IntelFields()
+        IntegrityStatus.Facts()
     }
 
     private companion object {
@@ -170,9 +149,8 @@ class DeviceAuditor(
             wifiAdbEnabled = wifiAdbEnabled,
             unpatchedCveCount = unpatchedCves.size,
             unpatchedCves = unpatchedCves,
-            intelStaleFeedCount = intel.staleFeedCount,
-            intelStaleCriticalCount = intel.staleCriticalCount,
-            intelIntegrityFailure = intel.integrityFailure,
+            intelIntegrityFailureMs = intel.integrityFailureMs,
+            intelCriticalFailureMs = intel.criticalFailureMs,
             source = TelemetrySource.LIVE_SCAN,
         ))
     }

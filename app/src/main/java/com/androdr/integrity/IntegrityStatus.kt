@@ -4,39 +4,38 @@ import com.androdr.data.model.FeedHealth
 import com.androdr.ioc.FeedHealthRecorder
 
 /**
- * Decides when the signed-release failures recorded in feed_health amount to a security alarm
- * rather than an outage (spec 5.6). Only the [FeedHealthRecorder.CRITICAL_FEEDS] rows carry
- * integrity reasons. Refusal itself is always immediate (fail closed); only the alarm waits.
+ * Turns the critical feeds' feed_health rows and [FailureRun] starts into the two facts
+ * DeviceAuditor emits (spec 5.6). Facts only: how long counts as an alarm is androdr-114's call,
+ * not this object's.
  *
- * Every reason in [ESCALATING_CODES] alarms only once the failure has been re-observed at least
- * [INTEGRITY_ESCALATE_MS] after its run began: the row's `lastAttemptAt` (the latest refresh that
- * still failed) minus the run start in [IntegrityTracker]. Not the audit's clock: a single failure
- * left in the row must not alarm just because the next audit comes hours later.
- * `raw.githubusercontent.com` caches each file separately for minutes after a publish, so a
- * legitimate publish can briefly serve a new `release.json` with the old `.sig`
- * (`signature_invalid`), an older signed index below a raised floor (`rollback_refused`), or a
- * manifest that differs from the signed index (`release_mismatch`). [IntegrityReason.securityClass]
- * stays as metadata but does not short-circuit the wait. `release_unreachable` never alarms here;
- * it is ordinary staleness.
+ * Each duration is the row's `lastAttemptAt` (the latest refresh that still failed) minus the run
+ * start: how long the failure has been re-observed, not how old it is by the audit's clock. A single
+ * failure left in the row therefore stays short however late the next audit comes.
  */
 object IntegrityStatus {
-    const val INTEGRITY_ESCALATE_MS = 60 * 60 * 1000L
 
-    /** The reasons whose persistence raises the alarm; FeedHealthRecorder runs the clock on these. */
-    val ESCALATING_CODES: Set<String> = setOf(
+    /** The integrity-class reasons; FeedHealthRecorder runs [FailureRun.INTEGRITY] on these. */
+    val INTEGRITY_CODES: Set<String> = setOf(
         IntegrityReason.SIGNATURE_INVALID,
         IntegrityReason.ROLLBACK_REFUSED,
         IntegrityReason.RELEASE_MISMATCH,
     ).mapTo(HashSet()) { it.code }
 
     /**
-     * [failureSince] maps feed id to the start of its current integrity-failure run (see
-     * [IntegrityTracker.sinceFor]); a feed missing from it never escalates.
+     * [integrityFailureMs]: the longest re-observed integrity-class failure run over the critical
+     * feeds, 0 when none is current. [criticalFailureMs]: the same for failures of any kind.
      */
-    fun isSecurityFailure(rows: List<FeedHealth>, failureSince: Map<String, Long>): Boolean = rows
-        .filter { it.feedId in FeedHealthRecorder.CRITICAL_FEEDS && it.lastError in ESCALATING_CODES }
-        .any { row ->
-            val since = failureSince[row.feedId]
-            since != null && row.lastAttemptAt - since >= INTEGRITY_ESCALATE_MS
-        }
+    data class Facts(val integrityFailureMs: Long = 0L, val criticalFailureMs: Long = 0L)
+
+    fun facts(rows: List<FeedHealth>, integritySince: Map<String, Long>, failureSince: Map<String, Long>): Facts {
+        val critical = rows.filter { it.feedId in FeedHealthRecorder.CRITICAL_FEEDS }
+        return Facts(
+            integrityFailureMs = longestRun(critical.filter { it.lastError in INTEGRITY_CODES }, integritySince),
+            criticalFailureMs = longestRun(critical.filter { it.lastError != null }, failureSince),
+        )
+    }
+
+    private fun longestRun(failing: List<FeedHealth>, since: Map<String, Long>): Long =
+        failing.maxOfOrNull { row -> since[row.feedId]?.let { (row.lastAttemptAt - it).coerceAtLeast(0L) } ?: 0L }
+            ?: 0L
 }

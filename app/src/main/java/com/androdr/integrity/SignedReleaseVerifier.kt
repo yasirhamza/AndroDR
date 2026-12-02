@@ -16,14 +16,7 @@ enum class IntegrityReason(val code: String) {
     SIGNATURE_INVALID("signature_invalid"),
     ROLLBACK_REFUSED("rollback_refused"),
     RELEASE_UNREACHABLE("release_unreachable"),
-    RELEASE_MISMATCH("release_mismatch");
-
-    /**
-     * Reasons that indicate tampering or replay rather than a flaky network. Metadata only: the alarm
-     * for every integrity reason waits until it is re-observed 1 h after it began (IntegrityStatus),
-     * since CDN skew mimics these too.
-     */
-    val securityClass: Boolean get() = this == SIGNATURE_INVALID || this == ROLLBACK_REFUSED
+    RELEASE_MISMATCH("release_mismatch"),
 }
 
 sealed interface ReleaseOutcome {

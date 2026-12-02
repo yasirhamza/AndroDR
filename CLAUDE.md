@@ -119,19 +119,19 @@ changes (e.g., after the AI pipeline reveals a schema gap).
 
 **Signed release index (`release.json`) — the trust root since #238:** the app
 trusts default-repo content only through `release.json` + `release.json.sig`,
-signed by the owner's hardware key (verified against the keys baked into the app,
-with a rollback floor). The two manifests below are used only when their SHA-256
-equals the signed entry. Every failure **fails closed** (no remote rules or
-`ioc-data` from that refresh) and is recorded as a feed_health reason.
-`signature_invalid`, `rollback_refused` and `release_mismatch` raise androdr-114
-only once the failure is re-observed at least 1 h after it began: the CDN caches each file separately, so
-for minutes after a legitimate publish a phone can see a new `release.json` with
-the old `.sig`, an older signed index, or a manifest the index does not name.
-`release_unreachable` (including a missing `.sig`) is ordinary staleness. See
-`docs/ARCHITECTURE.md` §4.3. **Every change to delivered content (a rule listed
-in `rules.txt`, an `ioc-data/*.yml` file, either manifest) ends with the owner
-running the trusted `sign-release.py` on the rules branch** (rules README, "Publishing"); an
-unsigned or stale-signed change is refused on-device. Agents never sign.
+signed by the owner's hardware key, with a rollback floor. The two manifests below
+are used only when their SHA-256 equals the signed entry, and for the default repo
+the rule file list is the signed `rules.sha256` (not `rules.txt`). Every failure
+fails closed and is recorded as a feed_health reason; how the reasons, the failure
+facts and androdr-114's thresholds fit together is in `docs/ARCHITECTURE.md` §4.3
+(single source). Operational rules:
+- **Every change to delivered content (a rule listed in `rules.txt`, an
+  `ioc-data/*.yml` file, either manifest) ends with the owner running the trusted
+  `sign-release.py` on the rules branch** (rules README, "Publishing"); an unsigned
+  or stale-signed change is refused on-device. **Agents never sign.**
+- The intel feeds' alarm policy (1 h integrity failure, 36 h any failure) lives in
+  androdr-114, not in Kotlin: the app only emits `intel_integrity_failure_ms` and
+  `intel_critical_failure_ms`.
 
 **Rule manifest integrity (`rules.sha256`) — keep it in sync:** The app fetches
 `rules.txt` + `rules.sha256` from `android-sigma-rules` main and, for the default

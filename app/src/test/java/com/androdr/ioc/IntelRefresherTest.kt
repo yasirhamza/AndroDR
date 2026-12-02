@@ -4,7 +4,9 @@ import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
 import com.androdr.data.model.Indicator
 import com.androdr.data.repo.CveRepository
-import com.androdr.integrity.FakeIntegrityTracker
+import com.androdr.integrity.FailureRun
+import com.androdr.integrity.FakeFailureRunTracker
+import com.androdr.integrity.IntelRule114
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.IntegrityStatus
 import com.androdr.integrity.ReleaseCheck
@@ -46,7 +48,7 @@ import org.junit.Test
 class IntelRefresherTest {
 
     private val dao = mockk<FeedHealthDao>(relaxed = true)
-    private val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
+    private val recorder = FeedHealthRecorder(dao, FakeFailureRunTracker())
 
     private val indicatorUpdater = mockk<IndicatorUpdater>()
     private val knownAppUpdater = mockk<KnownAppUpdater>()
@@ -275,7 +277,7 @@ class IntelRefresherTest {
         val dao = FakeFeedHealthDao()
         coEvery { sigmaRuleFeed.fetch() } returns remote(null, ReleaseCheck(IntegrityReason.SIGNATURE_INVALID, null))
 
-        refresher(healthRecorder = FeedHealthRecorder(dao, FakeIntegrityTracker())).refreshAll()
+        refresher(healthRecorder = FeedHealthRecorder(dao, FakeFailureRunTracker())).refreshAll()
 
         val writes = writesFor(dao, FeedHealthRecorder.FEED_SIGMA_RULES)
         assertEquals("exactly one health write for the feed", 1, writes.size)
@@ -290,7 +292,7 @@ class IntelRefresherTest {
         coEvery { publicRepoIocFeed.update() } returns UpdateResult(written = 0, evicted = 0)
         coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
 
-        refresher(healthRecorder = FeedHealthRecorder(dao, FakeIntegrityTracker())).refreshAll()
+        refresher(healthRecorder = FeedHealthRecorder(dao, FakeFailureRunTracker())).refreshAll()
 
         val writes = writesFor(dao, FeedHealthRecorder.FEED_PUBLIC_REPO_IOC)
         assertEquals("exactly one health write for the feed", 1, writes.size)
@@ -306,7 +308,7 @@ class IntelRefresherTest {
         val fetched = remote(null, ReleaseCheck(IntegrityReason.ROLLBACK_REFUSED, null), custom = custom)
         coEvery { sigmaRuleFeed.fetch() } returns fetched
 
-        refresher(healthRecorder = FeedHealthRecorder(dao, FakeIntegrityTracker())).refreshAll()
+        refresher(healthRecorder = FeedHealthRecorder(dao, FakeFailureRunTracker())).refreshAll()
 
         val writes = writesFor(dao, FeedHealthRecorder.FEED_SIGMA_RULES)
         assertEquals(1, writes.size)
@@ -410,29 +412,28 @@ class IntelRefresherTest {
     }
 
     @Test
-    fun `a mismatch lasting past the escalation window becomes a security failure, a brief one does not`() = runTest {
+    fun `a mismatch lasting past an hour fires androdr-114, a brief one does not`() = runTest {
         allFeedsSucceed()
         val dao = FakeFeedHealthDao()
-        val tracker = FakeIntegrityTracker()
+        val tracker = FakeFailureRunTracker()
         var now = 1_000_000L
         coEvery { publicRepoIocFeed.update() } returns UpdateResult(written = 0, evicted = 0)
         coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
         val refresher = refresher(healthRecorder = FeedHealthRecorder(dao, tracker) { now })
         val feeds = FeedHealthRecorder.CRITICAL_FEEDS
+        suspend fun fires() = IntelRule114.fires(
+            IntegrityStatus.facts(
+                dao.getAll(), tracker.sinceFor(FailureRun.INTEGRITY, feeds), tracker.sinceFor(FailureRun.ANY, feeds),
+            ),
+        )
 
         refresher.refreshAll()
         now += 5 * 60 * 1000L
         refresher.refreshAll() // a second manual refresh minutes later
-        assertFalse(
-            "a mismatch minutes old is the post-publish window",
-            IntegrityStatus.isSecurityFailure(dao.getAll(), tracker.sinceFor(feeds)),
-        )
+        assertFalse("a mismatch minutes old is the post-publish window", fires())
 
         now += 12 * 60 * 60 * 1000L
         refresher.refreshAll()
-        assertTrue(
-            "a mismatch persisting 12h is a security failure",
-            IntegrityStatus.isSecurityFailure(dao.getAll(), tracker.sinceFor(feeds)),
-        )
+        assertTrue("a mismatch persisting 12h fires", fires())
     }
 }

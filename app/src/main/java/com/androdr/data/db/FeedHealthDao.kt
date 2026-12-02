@@ -24,9 +24,8 @@ interface FeedHealthDao {
      * "which feeds are stale" query — never a global MAX, so a single healthy
      * feed cannot mask the rest.
      *
-     * TODO(#236 part 2): consumed by the rule-driven stale-intel device_posture
-     * finding (DeviceAuditor reads this to populate an intel_stale_* telemetry
-     * field). Unused until that lands; kept because it's the natural primitive.
+     * Not used by androdr-114, which reads failure-run durations instead (DeviceAuditor
+     * intel_*_failure_ms, #238); kept because it is the natural staleness primitive.
      */
     @Query("SELECT * FROM feed_health WHERE lastSuccessAt < :threshold")
     suspend fun staleSince(threshold: Long): List<FeedHealth>

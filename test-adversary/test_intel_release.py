@@ -4,7 +4,7 @@ intel-release.py builds the rules-repo tree a debug build is served (run.sh, sou
 each variant changing the pinned release in exactly one way. These tests check each variant's one
 change on a synthetic tree (no submodule needed, so they run in the python-pipeline CI job), that
 each scenario's .patterns asserts the reason the app's code gives that change (and that androdr-114
-does not fire on a first occurrence: every reason alarms only after a 1 h run), and that run.sh, the debug receiver and the debug
+does not fire on a first occurrence: androdr-114 needs a 1 h re-observed run), and that run.sh, the debug receiver and the debug
 override agree on their names. The rollback fixture's signature and version are pinned on the
 Kotlin side (AdversaryRollbackFixtureTest), where the app's own verifier and floor are.
 """
@@ -170,7 +170,7 @@ def test_patterns_assert_the_apps_reason_and_finding(scenario):
     ioc = "none" if scenario["release"] == "mismatch" else reason
     assert f"feed_health public_repo_ioc: last_error={ioc}" in lines
     # Each scenario is a first occurrence: fail closed, but no androdr-114 for any reason
-    # (IntegrityStatus.INTEGRITY_ESCALATE_MS; per-file CDN skew can briefly produce every one of them).
+    # (androdr-114's 1 h integrity threshold; per-file CDN skew can briefly produce every one of them).
     assert f"!~{FINDING_LINE}" in lines
     assert f"~{FINDING_LINE}" not in lines
     for p in scenario["expected_patterns"]:
@@ -210,11 +210,14 @@ def test_patterns_match_a_report_shaped_like_the_apps(tmp_path):
     assert fired.returncode == 1, "androdr-114 firing on a first occurrence must fail the scenario"
 
 
-def test_integrity_escalation_constant_is_the_one_the_patterns_name():
-    status_kt = REPO / "app" / "src" / "main" / "java" / "com" / "androdr" / "integrity" / "IntegrityStatus.kt"
-    assert "const val INTEGRITY_ESCALATE_MS = 60 * 60 * 1000L" in status_kt.read_text()
+def test_integrity_threshold_is_the_one_the_patterns_name():
+    """The 1 h policy lives in androdr-114 (the app emits durations), and the patterns cite it."""
+    import yaml
+    threshold = "intel_integrity_failure_ms|gte: 3600000"
+    detection = yaml.safe_load(RULE_114.read_text())["detection"]
+    assert detection["integrity_failure"] == {"intel_integrity_failure_ms|gte": 3600000}
     for name in ("tampered", "rollback", "mismatch"):
-        assert "IntegrityStatus.INTEGRITY_ESCALATE_MS" in (EXPECTED / f"intel_release_{name}.patterns").read_text()
+        assert f"androdr-114 {threshold}" in (EXPECTED / f"intel_release_{name}.patterns").read_text()
 
 
 def kotlin_const(path, name):

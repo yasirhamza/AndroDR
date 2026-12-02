@@ -2,9 +2,13 @@ title: Threat intelligence could not be verified
 id: androdr-114
 status: production
 description: >
-    The device's threat-intelligence feeds are stale, or the signed release
-    that carries them failed verification. Detection coverage may be
-    out of date or the update channel may be tampered with.
+    A critical threat-intelligence feed (SIGMA rules or curated IOCs) has
+    failed verification against the signed release for at least an hour of
+    repeated refreshes, or has failed to update in any way for 36 hours of
+    repeated refreshes. Detection coverage may be out of date, or the update
+    channel may be tampered with. One hour covers the few minutes of per-file
+    CDN skew after every legitimate publish; 36 hours is three missed 12-hour
+    refresh cycles.
 author: AndroDR
 date: 2026/12/02
 tags:
@@ -14,10 +18,10 @@ logsource:
     service: device_auditor
 detection:
     integrity_failure:
-        intel_integrity_failure: true
-    stale_critical:
-        intel_stale_critical_count|gte: 1
-    condition: integrity_failure or stale_critical
+        intel_integrity_failure_ms|gte: 3600000
+    critical_failure:
+        intel_critical_failure_ms|gte: 129600000
+    condition: integrity_failure or critical_failure
 level: medium
 category: device_posture
 display:

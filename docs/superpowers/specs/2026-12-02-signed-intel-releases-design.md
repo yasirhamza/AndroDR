@@ -275,35 +275,45 @@ the APK was built.
     hash differs from the signed index).
   - **Outage class, normal staleness rules:** `release_unreachable` (index or
     signature not fetchable).
-- Every refusal fails closed immediately. The *alarm* for an integrity-class
-  reason waits until the failure has been re-observed at least 1 h after its run
-  began (`IntegrityStatus.INTEGRITY_ESCALATE_MS`): the row's `lastAttemptAt`, the
-  latest refresh that still failed, minus the run start. The audit's own clock is
-  not used, so a single failure left in the row does not alarm just because the
-  next audit comes hours later (the pre-scan throttle is 1 h, the worker 12 h). Reason: `raw.githubusercontent.com`
-  caches each file separately for a few minutes after every legitimate publish,
-  and that skew hits the index/signature pair as well as the manifests. A phone
-  can be served a new `release.json` with the old `release.json.sig`
-  (`signature_invalid`); after a restart, a stale edge can serve the older
-  signed index below the raised floor (`rollback_refused`); and a manifest can
-  differ from the index (`release_mismatch`). Alarming on the first occurrence
-  would raise a false finding on some phones after every publish. Waiting loses
-  no protection, because nothing unverified is ever *accepted*.
-  - The run start is tracked per critical feed (`IntegrityTracker`, in the
-    settings DataStore). It is set by an integrity-class reason when the prior
-    row held none (or no start is recorded), kept while consecutive refreshes
-    stay within integrity-class reasons even if the code changes, and cleared
-    by a success or any other failure.
-  - *(Revised 2026-12-02. The first version alarmed on `signature_invalid` /
+- Every refusal fails closed immediately. Only the *alarm* waits, and its
+  policy lives in the rule, not the app (revised 2026-12-02, final review:
+  "emit facts, put policy in the rule"). The app emits two facts on the
+  `device_auditor` record, both `raw_fact` ints in milliseconds:
+  - `intel_integrity_failure_ms`: over the critical feeds, the longest
+    current run of integrity-class failures, measured as the row's
+    `lastAttemptAt` (the latest refresh that still failed) minus the run
+    start; 0 when no integrity-class failure is current.
+  - `intel_critical_failure_ms`: the same for failures of any kind since the
+    last success; 0 when the feed's last write was a success.
+  The run starts are kept per critical feed in `FailureRunTracker` (settings
+  DataStore) and updated with the single feed_health write: the integrity run
+  starts on an integrity-class reason, survives a change of code within the
+  run, and is cleared by a success or any other failure; the any-failure run
+  starts on the first failure after a success and is cleared only by a
+  success. A stored start later than now (clock set back) restarts at now.
+  Using `lastAttemptAt` rather than the audit's clock means a single failure
+  left in the row does not alarm just because the next audit comes hours
+  later, and a fresh install whose first refresh failed reads 0.
+- androdr-114 fires on `intel_integrity_failure_ms >= 3600000` (1 h) or
+  `intel_critical_failure_ms >= 129600000` (36 h). Reason for the hour:
+  `raw.githubusercontent.com` caches each file separately for a few minutes
+  after every legitimate publish, and that skew hits the index/signature pair
+  as well as the manifests. A phone can be served a new `release.json` with
+  the old `release.json.sig` (`signature_invalid`); after a restart, a stale
+  edge can serve the older signed index below the raised floor
+  (`rollback_refused`); and a manifest can differ from the index
+  (`release_mismatch`). Waiting loses no protection, because nothing
+  unverified is ever *accepted*. 36 h is three missed 12 h cycles.
+  - *(History. The first version alarmed on `signature_invalid` /
     `rollback_refused` at once and escalated a mismatch after 2 consecutive
-    refresh cycles. Manual refreshes minutes apart and the CDN skew above made
-    both raise false alarms.)*
-- Build #245 as specified in the issue body (per-row stale finding using
-  `FeedHealthDao.staleSince`, `device_auditor` / `device_posture`, capped
-  medium), plus an `intel_integrity_failure` field set by an integrity-class
-  failure re-observed at least 1 h after it began, so tampering produces the
-  finding after about 1 h rather than after 36 h of staleness. Rule authored, bundled, and mirrored to the submodule
-  per convention.
+    refresh cycles; the second kept a 1 h constant in Kotlin and set a
+    boolean `intel_integrity_failure`, beside `intel_stale_feed_count` /
+    `intel_stale_critical_count`. The stale counts used the failure streak,
+    so three manual refreshes minutes apart, or a fresh install's first
+    failed refresh, raised a false alarm. All three fields were replaced
+    before release.)*
+- Build #245 as androdr-114 (`device_auditor` / `device_posture`, capped
+  medium), authored, bundled, and mirrored to the submodule per convention.
 
 ### 5.7 Accepted residuals
 
@@ -330,9 +340,10 @@ Rollback below the current version and forgery are both prevented.
 4. **Alternating tampering and dropped connections delays the alarm.** An
    on-path attacker who alternates tampered responses with dropped
    connections (`release_unreachable`) resets the 1 h integrity run each
-   time, so `intel_integrity_failure` never fires. The stale-critical branch
-   of androdr-114 (36 h without a verified success) still fires, so the
-   alarm is delayed to about 36 h, not suppressed. Content is never accepted
+   time, so the integrity branch never fires. The any-failure run is not
+   reset by an outage, so the 36 h branch of androdr-114
+   (`intel_critical_failure_ms`) still fires: the alarm is delayed to about
+   36 h, not suppressed. Content is never accepted
    meanwhile: every refusal fails closed.
 
 ## 6. Rollout (safe ordering)
