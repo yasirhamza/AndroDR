@@ -10,6 +10,7 @@ import com.androdr.integrity.ReleaseOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +46,10 @@ class CappedRemoteText(private val maxBytes: Int) : RemoteText {
  * The manifest itself is only trusted when its SHA-256 equals the entry in the signed release
  * index ([ReleaseGate]); a refused release or a mismatch yields no hashes at all. The cache is
  * valid only together with the index it was checked against.
+ *
+ * A manifest-listed file that cannot be fetched or does not match is remembered until
+ * [resetFileFailures] (IntelRefresher calls it as each refresh starts), and makes [releaseCheck]
+ * [IntegrityReason.RELEASE_MISMATCH]: the signed release promised that file.
  */
 @Singleton
 class IocDataManifest(
@@ -54,26 +59,32 @@ class IocDataManifest(
 ) {
     @Inject constructor(releaseGate: ReleaseGate) : this(CappedRemoteText(MAX_FILE_BYTES), releaseGate)
 
-    /** The most recent [hashes] evaluation; null until the first one. */
-    @Volatile
-    var lastRelease: ReleaseCheck? = null
-        private set
-
     private val mutex = Mutex()
     private var cached: Map<String, String>? = null
     private var cachedIndex: ReleaseIndex? = null
     private var cachedAt = 0L
+    private val fileFailures: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /**
      * Evaluates the release and manifest now (cache-aware, like [verified]) and returns that
-     * evaluation's own [ReleaseCheck], which a concurrent evaluation cannot overwrite.
+     * evaluation's own [ReleaseCheck], which a concurrent evaluation cannot overwrite. A verified
+     * release still reports [IntegrityReason.RELEASE_MISMATCH] when a manifest-listed file failed
+     * since the last [resetFileFailures].
      */
-    suspend fun releaseCheck(): ReleaseCheck = evaluate().second
+    suspend fun releaseCheck(): ReleaseCheck {
+        val check = evaluate().second
+        if (check.reason != null || fileFailures.isEmpty()) return check
+        Log.e(TAG, "${fileFailures.size} signed ioc-data file(s) failed verification this refresh - release_mismatch")
+        return ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
+    }
+
+    /** Forgets the per-file failures recorded by [verified]; called as each refresh starts. */
+    fun resetFileFailures() = fileFailures.clear()
 
     /** [path] is repo-relative, e.g. `ioc-data/c2-domains.yml`. Null = unusable, keep last good data. */
     suspend fun verified(path: String, maxChars: Int = Int.MAX_VALUE): String? {
         val expected = expectedHash(path) ?: return null
-        val body = fetchBody(path) ?: return null
+        val body = fetchBody(path) ?: return null.also { fileFailures += path }
         val actual = ManifestVerifier.sha256(body)
         return when {
             body.length > maxChars -> {
@@ -82,6 +93,7 @@ class IocDataManifest(
             }
             !actual.equals(expected, ignoreCase = true) -> {
                 Log.e(TAG, "Integrity check FAILED for $path: expected=$expected actual=$actual - skipping")
+                fileFailures += path
                 null
             }
             else -> body
@@ -144,15 +156,10 @@ class IocDataManifest(
     }
 
     private fun refuse(reason: IntegrityReason): Pair<Map<String, String>, ReleaseCheck> =
-        publish(emptyMap(), ReleaseCheck(reason, null))
+        emptyMap<String, String>() to ReleaseCheck(reason, null)
 
     private fun accept(index: ReleaseIndex, hashes: Map<String, String>): Pair<Map<String, String>, ReleaseCheck> =
-        publish(hashes, ReleaseCheck(null, index))
-
-    private fun publish(hashes: Map<String, String>, check: ReleaseCheck): Pair<Map<String, String>, ReleaseCheck> {
-        lastRelease = check
-        return hashes to check
-    }
+        hashes to ReleaseCheck(null, index)
 
     companion object {
         private const val TAG = "IocDataManifest"

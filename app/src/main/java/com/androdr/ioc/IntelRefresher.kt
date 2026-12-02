@@ -112,6 +112,12 @@ class IntelRefresher @Inject constructor(
         // Each feed runs in a fixed order with real network + DB side effects, so
         // they're sequenced as explicit statements (not inline RefreshReport args,
         // whose evaluation order would silently follow field order).
+        iocDataManifest.resetFileFailures()
+        // The other ioc-data consumers run before the curated-IOC feed so that its release check
+        // covers every manifest-listed file this refresh fetched (a failed one is release_mismatch).
+        val oemPrefixes = refreshOemPrefixes()
+        val brandRegistry = refreshBrandRegistry()
+        val trackerRegistryCount = refreshTrackerRegistry()
         var iocRelease: ReleaseCheck? = null
         val (indicators, knownApps) = try {
             runBulkUpdaters().also { iocRelease = refreshPublicRepoIoc() }
@@ -125,12 +131,9 @@ class IntelRefresher @Inject constructor(
                     .onFailure { Log.e(TAG, "indicator cache rebuild failed", it) }
             }
         }
-        val oemPrefixes = refreshOemPrefixes()
-        val brandRegistry = refreshBrandRegistry()
         val (sigmaRemoteRules, rulesRelease) = refreshSigmaRules()
         commitReleaseFloor(rulesRelease, iocRelease)
         val cveReachable = refreshCveDatabase()
-        val trackerRegistryCount = refreshTrackerRegistry()
         lastRefreshAt = System.currentTimeMillis()
         RefreshReport(
             skipped = false,
@@ -157,9 +160,9 @@ class IntelRefresher @Inject constructor(
     }
 
     /**
-     * Returns the ioc-data release check made right after this refresh's update — never the
-     * manifest's shared lastRelease, which a concurrent bootstrap fetch may have written. Null
-     * when the step threw, i.e. the release was not evaluated this refresh.
+     * Returns the ioc-data release check made right after this refresh's update (including any
+     * manifest-listed file that failed earlier in this refresh). Null when the step threw, i.e.
+     * the release was not evaluated this refresh.
      */
     private suspend fun refreshPublicRepoIoc(): ReleaseCheck? {
         val outcome = feedHealthRecorder.record(
@@ -198,21 +201,21 @@ class IntelRefresher @Inject constructor(
 
     /**
      * Returns the remote rule count and this fetch's own release check (null when the fetch
-     * threw). An empty fetch — e.g. a mid-publish release_mismatch — leaves the engine's
-     * previously loaded remote rules in place.
+     * threw). A fetch with no verified default rules — e.g. a mid-publish release_mismatch —
+     * leaves the engine's last verified default-repo rules in place.
      */
     private suspend fun refreshSigmaRules(): Pair<Int, ReleaseCheck?> {
         val fetched = feedHealthRecorder.record(
             FeedHealthRecorder.FEED_SIGMA_RULES,
-            succeeded = { it.first.isNotEmpty() },
-            integrityFailure = { it.second.reason },
-        ) { sigmaRuleFeed.fetchWithRelease() }
-        val remoteRules = fetched?.first.orEmpty()
-        if (remoteRules.isNotEmpty()) {
-            sigmaRuleEngine.setRemoteRules(remoteRules, sigmaRuleFeed.lastRejected)
-            Log.i(TAG, "SIGMA rules refreshed: ${remoteRules.size} remote rules loaded")
+            succeeded = { it.all.isNotEmpty() },
+            integrityFailure = { it.release.reason },
+        ) { sigmaRuleFeed.fetch() }
+        val remoteRules = fetched?.all.orEmpty()
+        if (fetched != null) {
+            sigmaRuleEngine.setRemoteRules(fetched)
+            Log.i(TAG, "SIGMA rules refreshed: ${remoteRules.size} remote rules fetched")
         }
-        return remoteRules.size to fetched?.second
+        return remoteRules.size to fetched?.release
     }
 
     /**

@@ -104,8 +104,7 @@ class ScanBroadcastReceiver : BroadcastReceiver() {
         val b = async { knownAppUpdater.update() }
         a.await(); b.await()
         try {
-            val remote = sigmaRuleFeed.fetch()
-            if (remote.isNotEmpty()) sigmaRuleEngine.setRemoteRules(remote, sigmaRuleFeed.lastRejected)
+            sigmaRuleEngine.setRemoteRules(sigmaRuleFeed.fetch())
         } catch (_: Exception) {}
         cveRepository.refresh()
         Log.i(TAG, "CVE DB: ${cveRepository.getActivelyExploitedCount()} actively exploited CVEs loaded")

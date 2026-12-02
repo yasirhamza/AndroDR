@@ -84,7 +84,11 @@ class ScanOrchestratorErrorHandlingTest {
         coEvery { receiverAuditScanner.collectTelemetry() } returns emptyList()
         coEvery { appOpsScanner.collectTelemetry() } returns emptyList()
         coEvery { usageStatsScanner.collectEvents(any(), any()) } returns UsageCollection.Ok(emptyList())
-        coEvery { f.sigmaRuleFeed.fetch() } returns emptyList()
+        coEvery { f.sigmaRuleFeed.fetch() } returns SigmaRuleFeed.RemoteRules(
+            default = null,
+            custom = SigmaRuleFeed.RuleSet(emptyList(), emptyList()),
+            release = com.androdr.integrity.ReleaseCheck(null, null),
+        )
         every { sigmaRuleEngine.evaluateRecords(any(), any(), any()) } returns emptyList()
         every { sigmaRuleEngine.getRules() } returns emptyList()
     }

@@ -129,10 +129,7 @@ class ScanOrchestrator @Inject constructor(
         // operation.
         @Suppress("TooGenericExceptionCaught")
         try {
-            val remoteRules = sigmaRuleFeed.fetch()
-            if (remoteRules.isNotEmpty()) {
-                sigmaRuleEngine.setRemoteRules(remoteRules, sigmaRuleFeed.lastRejected)
-            }
+            sigmaRuleEngine.setRemoteRules(sigmaRuleFeed.fetch())
         } catch (e: Exception) {
             Log.w(TAG, "Remote SIGMA rule fetch failed: ${e.message}")
         }

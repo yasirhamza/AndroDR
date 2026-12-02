@@ -37,6 +37,7 @@ class SigmaRuleEngine @Inject constructor(
     @Volatile private var iocLookups: Map<String, (Any) -> Boolean> = emptyMap()
     @Volatile private var evidenceProviders: Map<String, EvidenceProvider> = emptyMap()
     @Volatile private var remoteRulesLoaded = false
+    private var defaultRemote = SigmaRuleFeed.RuleSet(emptyList(), emptyList())
     private var rejectedRemote: List<SigmaRuleFeed.RejectedRuleFile> = emptyList()
     @Volatile private var correlationRules: List<CorrelationRule> = emptyList()
 
@@ -152,7 +153,8 @@ class SigmaRuleEngine @Inject constructor(
     }
 
     /**
-     * Installs a fetch's rules, and the files that same fetch could not read (#288).
+     * Installs [remoteRules] as the default-repo set (no custom rules), and the files that same
+     * fetch could not read (#288). Production installs a whole fetch with the [SigmaRuleFeed.RemoteRules] overload.
      *
      * Stored together, under one lock, because they describe one rule set. Kept on
      * the feed instead, a later fetch that loads nothing (offline, feed down) would
@@ -165,16 +167,40 @@ class SigmaRuleEngine @Inject constructor(
         remoteRules: List<SigmaRule>,
         rejected: List<SigmaRuleFeed.RejectedRuleFile> = emptyList(),
     ) = synchronized(ruleLock) {
-        rejectedRemote = rejected
-        val remoteById = remoteRules.associateBy { it.id }
-        val merged = bundledRules.map { remoteById[it.id] ?: it }.toMutableList()
-        val existingIds = merged.map { it.id }.toSet()
-        for (rule in remoteRules) {
-            if (rule.id !in existingIds) merged.add(rule)
+        install(SigmaRuleFeed.RuleSet(remoteRules, rejected), SigmaRuleFeed.RuleSet(emptyList(), emptyList()))
+    }
+
+    /**
+     * Installs one [SigmaRuleFeed.fetch] (#238). The default-repo set is replaced only when the
+     * fetch verified some ([SigmaRuleFeed.RemoteRules.default] non-null); otherwise the last
+     * verified default set, and its rejections, stay. The custom-URL set is replaced each time.
+     * A fetch with neither changes nothing. Custom rules never replace a bundled or default-repo
+     * rule id: such a rule is dropped and logged.
+     */
+    fun setRemoteRules(fetched: SigmaRuleFeed.RemoteRules) = synchronized(ruleLock) {
+        if (fetched.default == null && fetched.custom.rules.isEmpty()) return@synchronized
+        install(fetched.default ?: defaultRemote, fetched.custom)
+    }
+
+    private fun install(default: SigmaRuleFeed.RuleSet, custom: SigmaRuleFeed.RuleSet) {
+        defaultRemote = default
+        rejectedRemote = default.rejected + custom.rejected
+        val defaultById = default.rules.associateBy { it.id }
+        val merged = bundledRules.map { defaultById[it.id] ?: it }.toMutableList()
+        val ids = merged.mapTo(HashSet()) { it.id }
+        for (rule in default.rules) {
+            if (ids.add(rule.id)) merged.add(rule)
+        }
+        for (rule in custom.rules) {
+            if (ids.add(rule.id)) {
+                merged.add(rule)
+            } else {
+                Log.w(TAG, "Custom rule ${rule.id} dropped: it would replace a bundled or default-repo rule")
+            }
         }
         rules = merged
-        remoteRulesLoaded = remoteRules.isNotEmpty()
-        Log.i(TAG, "Total rules after merge: ${rules.size} (${remoteById.size} remote)")
+        remoteRulesLoaded = default.rules.isNotEmpty() || custom.rules.isNotEmpty()
+        Log.i(TAG, "Total rules after merge: ${rules.size} (${defaultById.size} default-repo, ${custom.rules.size} custom)")
     }
 
     fun hasRemoteRules(): Boolean = remoteRulesLoaded

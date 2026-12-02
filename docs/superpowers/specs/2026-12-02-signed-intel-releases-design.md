@@ -250,9 +250,20 @@ the APK was built.
 - `IocDataManifest.hashes()`: same, for `ioc-data.sha256`. A null release or a
   manifest-hash mismatch yields an empty map → existing fail-closed behaviour
   for every consumer.
-- `rules.txt` stays unsigned on purpose: a rule file absent from the signed
-  `rules.sha256` is already refused, so `rules.txt` can only *omit* files
-  (denial, equivalent to blocking the network).
+- For the default repo the rule file list is the keys of the verified
+  `rules.sha256`; the unsigned `rules.txt` is not read (it stays for custom
+  URLs and old binaries). *(Corrected 2026-12-02: the first version said
+  `rules.txt` could only omit files, "equivalent to blocking the network".
+  It is not: blocking the network is visible as staleness, while a shortened
+  `rules.txt` silently strips chosen rules on a feed that still reports
+  success, and so can roll individual rules back.)*
+- Every file the signed manifest lists must be fetched and match. One that is
+  unfetchable or hash-mismatched makes the feed's check `release_mismatch`;
+  the files that did verify still load, but the feed is not a success and the
+  floor is not raised. The same holds for `ioc-data`: a manifest-listed file
+  that fails `IocDataManifest.verified` in any consumer during a refresh makes
+  the `public_repo_ioc` check `release_mismatch` (failures are reset as each
+  refresh starts).
 
 ### 5.6 Visibility (G6, folds in #245)
 

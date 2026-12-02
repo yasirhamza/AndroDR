@@ -19,7 +19,7 @@ import javax.inject.Singleton
 
 /**
  * Fetches SIGMA rules from the default public repo and any custom rule URLs
- * configured in settings. Returns parsed rules for [SigmaRuleEngine.setRemoteRules].
+ * configured in settings. Returns them, by source, for [SigmaRuleEngine.setRemoteRules].
  */
 @Singleton
 class SigmaRuleFeed(
@@ -35,128 +35,131 @@ class SigmaRuleFeed(
         fun get(url: String): String?
     }
 
-    /** The most recent [fetch]'s default-repo evaluation (custom URLs never affect it); null until the first one. */
-    @Volatile
-    var lastRelease: ReleaseCheck? = null
-        private set
-
     /**
-     * Remote rule files the most recent [fetch] verified but could not read (#288).
-     *
-     * Each one is a rule this build is missing -- usually a rule written against a
-     * newer rules schema than this binary understands. Kept so a scan can say so in
-     * its report instead of the loss living only in a log line. Replaced wholesale
-     * by every fetch that completes.
+     * One repository's rules, and the files it verified but could not read (#288). Each one is a
+     * rule this build is missing -- usually a rule written against a newer rules schema than this
+     * binary understands -- kept so a scan can say so in its report.
      */
-    @Volatile
-    var lastRejected: List<RejectedRuleFile> = emptyList()
-        private set
-
-    /** The remote rules only; see [fetchWithRelease]. */
-    suspend fun fetch(): List<SigmaRule> = fetchWithRelease().first
+    data class RuleSet(val rules: List<SigmaRule>, val rejected: List<RejectedRuleFile>)
 
     /**
-     * [fetch], plus the default-repo [ReleaseCheck] made by THIS fetch. Callers that act on the
-     * check (the refresher's health row and floor commit) use this pair rather than [lastRelease],
-     * which a concurrent fetch may have overwritten.
+     * What one [fetch] yielded, default repo and custom URLs kept apart: a refused default repo
+     * must not cost the engine its last verified default rules, and custom rules may not replace
+     * bundled or default-repo ids (both enforced by [SigmaRuleEngine.setRemoteRules]).
+     */
+    data class RemoteRules(
+        /** Verified default-repo rules; null when this fetch loaded none (keep the last good set). */
+        val default: RuleSet?,
+        val custom: RuleSet,
+        /** This fetch's own default-repo check; custom URLs never affect it. */
+        val release: ReleaseCheck,
+    ) {
+        val all: List<SigmaRule> get() = default?.rules.orEmpty() + custom.rules
+    }
+
+    /**
+     * Fetches the default repo (only under a verified signed release) and every custom rule URL.
+     * The returned [RemoteRules.release] is this fetch's own check, which a concurrent fetch
+     * cannot overwrite.
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun fetchWithRelease(): Pair<List<SigmaRule>, ReleaseCheck> = withContext(Dispatchers.IO) {
-        val allRules = mutableListOf<SigmaRule>()
-        val allRejected = mutableListOf<RejectedRuleFile>()
-
-        // Default public repo — only under a verified signed release, and manifest REQUIRED
-        // (fail closed if absent). Custom URLs below are independent of the release.
-        val release = when (val outcome = releaseGate.current()) {
+    suspend fun fetch(): RemoteRules = withContext(Dispatchers.IO) {
+        val (default, release) = when (val outcome = releaseGate.current()) {
             is ReleaseOutcome.Refused -> {
                 Log.e(TAG, "Default rules refused: ${outcome.reason.code}")
-                ReleaseCheck(outcome.reason, null)
+                null to ReleaseCheck(outcome.reason, null)
             }
             is ReleaseOutcome.Verified -> {
-                val fetched =
-                    fetchFromRepo(RulesRepoEndpoint.baseUrl(), requireManifest = true, release = outcome.index)
-                allRules.addAll(fetched.rules)
-                allRejected.addAll(fetched.rejected)
-                ReleaseCheck(fetched.integrity, if (fetched.integrity == null) outcome.index else null)
+                val fetched = fetchDefault(outcome.index)
+                val rules = RuleSet(fetched.rules, fetched.rejected).takeIf { fetched.rules.isNotEmpty() }
+                rules to ReleaseCheck(fetched.integrity, if (fetched.integrity == null) outcome.index else null)
             }
         }
-        lastRelease = release
 
-        // Custom rule URLs from settings
-        @Suppress("TooGenericExceptionCaught", "SwallowedException")
+        // Custom rule URLs from settings: user-chosen, unsigned, independent of the release.
+        @Suppress("SwallowedException")
         val customUrls = try {
             settingsRepository.getCustomRuleUrlsList()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to read custom rule URLs: ${e.message}")
             emptyList()
         }
+        val customRules = mutableListOf<SigmaRule>()
+        val customRejected = mutableListOf<RejectedRuleFile>()
         val failedUrls = mutableListOf<String>()
         for (url in customUrls) {
             val baseUrl = if (url.endsWith("/")) url else "$url/"
-            // Custom feeds are user-chosen and may not ship a hash manifest; stay lenient.
-            val fetched = fetchFromRepo(baseUrl, requireManifest = false)
+            // Custom feeds may not ship a hash manifest; stay lenient.
+            val fetched = fetchCustom(baseUrl)
             if (fetched.rules.isEmpty()) failedUrls.add(url)
-            allRules.addAll(fetched.rules)
-            allRejected.addAll(fetched.rejected)
+            customRules.addAll(fetched.rules)
+            customRejected.addAll(fetched.rejected)
         }
 
         if (failedUrls.isNotEmpty()) {
             Log.e(TAG, "Failed to fetch from ${failedUrls.size} custom rule URL(s): $failedUrls")
         }
-        Log.i(TAG, "Fetched ${allRules.size} remote SIGMA rules from ${1 + customUrls.size} source(s)" +
-            if (allRejected.isEmpty()) "" else ", ${allRejected.size} rejected")
-        lastRejected = allRejected
-        allRules to release
+        val result = RemoteRules(default, RuleSet(customRules, customRejected), release)
+        Log.i(TAG, "Fetched ${result.all.size} remote SIGMA rules from ${1 + customUrls.size} source(s)")
+        result
     }
 
+    /**
+     * The default repo under a verified [release]. The rule file list is the keys of the signed
+     * `rules.sha256`; the unsigned `rules.txt` is never read here, so it cannot strip a rule. Every
+     * listed file must be fetched and match: one that cannot be, or does not, makes the whole
+     * fetch [IntegrityReason.RELEASE_MISMATCH] (the files that did verify still load).
+     */
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
-    private fun fetchFromRepo(baseUrl: String, requireManifest: Boolean, release: ReleaseIndex? = null): RuleFetch {
-        val rules = mutableListOf<SigmaRule>()
-        val rejected = mutableListOf<RejectedRuleFile>()
-        // For the default repo (release != null) every early exit is an integrity failure, not a success.
-        val unreachable = if (release != null) IntegrityReason.RELEASE_UNREACHABLE else null
-        try {
-            val manifest = textFetcher.get("${baseUrl}rules.txt")
-                ?: return RuleFetch(emptyList(), emptyList(), unreachable)
-            val ruleFiles = parseManifest(manifest)
-
+    private fun fetchDefault(release: ReleaseIndex): RuleFetch {
+        val baseUrl = RulesRepoEndpoint.baseUrl()
+        return try {
             val hashManifest = textFetcher.get("${baseUrl}rules.sha256")
-            if (release != null) {
-                if (hashManifest == null) return RuleFetch(emptyList(), emptyList(), unreachable)
-                releaseGate.checkManifest(release, "rules.sha256", hashManifest)?.let {
-                    Log.e(TAG, "rules.sha256 does not match the signed release - refusing default rules")
-                    return RuleFetch(emptyList(), emptyList(), it)
-                }
+                ?: return RuleFetch(emptyList(), emptyList(), IntegrityReason.RELEASE_UNREACHABLE)
+            releaseGate.checkManifest(release, "rules.sha256", hashManifest)?.let {
+                Log.e(TAG, "rules.sha256 does not match the signed release - refusing default rules")
+                return RuleFetch(emptyList(), emptyList(), it)
             }
-            val expectedHashes = if (hashManifest != null) ManifestVerifier.parse(hashManifest) else emptyMap()
-            // Fail CLOSED for the trusted default repo: no usable hash manifest means
-            // we cannot verify integrity, so we ship nothing rather than accept
-            // unverified rules. This covers BOTH a missing/unfetchable rules.sha256
-            // AND a present-but-unparseable one (an attacker who can tamper with the
-            // channel could otherwise drop OR corrupt rules.sha256 to disable the
-            // check — a corrupt manifest parses to an empty map, so guard on that).
-            if (expectedHashes.isEmpty() && requireManifest) {
-                Log.e(TAG, "No usable hash manifest (rules.sha256) for $baseUrl — " +
-                    "refusing to load unverified rules (fail closed)")
-                // Under a release this body already matched the signed hash, so empty means a bad publish.
-                return RuleFetch(
-                    emptyList(), emptyList(),
-                    if (release != null) IntegrityReason.RELEASE_MISMATCH else null,
-                )
+            val expectedHashes = ManifestVerifier.parse(hashManifest)
+            // This body matched the signed hash, so an empty or unparseable one is a bad publish.
+            if (expectedHashes.isEmpty()) {
+                Log.e(TAG, "Signed rules.sha256 lists no rules - refusing default rules")
+                return RuleFetch(emptyList(), emptyList(), IntegrityReason.RELEASE_MISMATCH)
             }
+            val unfetched = mutableListOf<String>()
+            // Streamed: each body is verified, parsed and released before the next is fetched.
+            val fetched = expectedHashes.keys.asSequence().mapNotNull { file ->
+                textFetcher.get("$baseUrl$file")?.let { file to it } ?: null.also { unfetched += file }
+            }
+            val loaded = loadRuleFiles(fetched, expectedHashes, requireManifest = true)
+            if (unfetched.isEmpty() && loaded.skipped == 0) {
+                loaded
+            } else {
+                Log.e(TAG, "Signed rule files failed: ${unfetched.size} unfetchable, " +
+                    "${loaded.skipped} hash mismatch - release_mismatch")
+                loaded.copy(integrity = IntegrityReason.RELEASE_MISMATCH)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to fetch default rules: ${e.message}")
+            RuleFetch(emptyList(), emptyList(), IntegrityReason.RELEASE_UNREACHABLE)
+        }
+    }
 
-            // Streamed: each body is verified, parsed and released before the next is
-            // fetched, so peak memory is one file, not the whole feed.
+    /** A user-configured rule URL: `rules.txt` lists the files; `rules.sha256`, if present, is enforced per file. */
+    @Suppress("TooGenericExceptionCaught", "ReturnCount")
+    private fun fetchCustom(baseUrl: String): RuleFetch {
+        try {
+            val manifest = textFetcher.get("${baseUrl}rules.txt") ?: return RuleFetch(emptyList(), emptyList())
+            val ruleFiles = parseManifest(manifest)
+            val hashManifest = textFetcher.get("${baseUrl}rules.sha256")
+            val expectedHashes = if (hashManifest != null) ManifestVerifier.parse(hashManifest) else emptyMap()
             val fetched = ruleFiles.asSequence()
                 .mapNotNull { file -> textFetcher.get("$baseUrl$file")?.let { file to it } }
-            val loaded = loadRuleFiles(fetched, expectedHashes, requireManifest)
-            rules.addAll(loaded.rules)
-            rejected.addAll(loaded.rejected)
+            return loadRuleFiles(fetched, expectedHashes, requireManifest = false)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch rules from $baseUrl: ${e.message}")
-            return RuleFetch(rules, rejected, unreachable)
+            return RuleFetch(emptyList(), emptyList())
         }
-        return RuleFetch(rules, rejected)
     }
 
     /** Outcome of the per-file integrity decision. */
@@ -174,13 +177,15 @@ class SigmaRuleFeed(
     )
 
     /**
-     * What one repository yielded: the rules it loaded and the files it could not.
-     * [integrity] is non-null only when a default-repo fetch was refused or did not complete.
+     * What one repository yielded: the rules it loaded and the files it could not. [skipped] counts
+     * files dropped by the integrity check. [integrity] is non-null only when a default-repo fetch
+     * was refused or did not complete.
      */
     data class RuleFetch(
         val rules: List<SigmaRule>,
         val rejected: List<RejectedRuleFile>,
         val integrity: IntegrityReason? = null,
+        val skipped: Int = 0,
     )
 
     /** Production fetcher: plain HTTPS GET, 10 s timeouts, no redirects, 500 KB streaming cap. */
@@ -244,9 +249,13 @@ class SigmaRuleFeed(
         ): RuleFetch {
             val rules = mutableListOf<SigmaRule>()
             val rejected = mutableListOf<RejectedRuleFile>()
+            var skipped = 0
             for ((file, yaml) in files) {
                 when (val decision = decideRuleFile(file, yaml, expectedHashes, requireManifest)) {
-                    is RuleFileDecision.Skip -> Log.e(TAG, decision.reason)
+                    is RuleFileDecision.Skip -> {
+                        Log.e(TAG, decision.reason)
+                        skipped++
+                    }
                     is RuleFileDecision.Accept -> try {
                         SigmaRuleParser.parse(yaml)?.let { rules.add(it) }
                     } catch (e: SigmaRuleParseException) {
@@ -263,7 +272,7 @@ class SigmaRuleFeed(
                     }
                 }
             }
-            return RuleFetch(rules, rejected)
+            return RuleFetch(rules, rejected, skipped = skipped)
         }
 
         private val DECLARED_ID = Regex("""(?m)^id:\s*['"]?([A-Za-z0-9._-]+)""")
@@ -283,7 +292,7 @@ class SigmaRuleFeed(
          *     Skip when [requireManifest] (default repo: unverified is untrusted),
          *     Accept when not (custom feeds may ship no manifest at all).
          *
-         * fetchFromRepo additionally aborts the whole repo up front when the map
+         * fetchDefault additionally aborts the whole repo up front when the map
          * is empty and a manifest is required; this function stays correct on its
          * own regardless of that caller guard.
          */
