@@ -82,6 +82,11 @@ How to apply:
   in pipelines that have a built-in approval gate — the gate is part of the
   cycle, not an interruption of it.
 
+### Agents never sign intel releases (#238)
+
+Delivered-content PRs fail `validate` until the owner signs. A change to a rule listed in `rules.txt`, an `ioc-data/*.yml` file or either manifest needs a fresh `release.json` signed by the owner's hardware key (rules README, "Publishing"); until then the rules PR's `validate` check is red, and that is expected. Agents never sign: never run `sign-release.py` or `ssh-keygen -Y sign`, and never touch `release.json` or `release.json.sig`. The signature is the owner's approval of the exact delivered bytes; it
+is the security boundary every installed app checks, so no pipeline step may produce it.
+
 ### No speculative edits
 
 Do not edit files before the user confirms the change they want. When an

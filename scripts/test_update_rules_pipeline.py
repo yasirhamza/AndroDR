@@ -911,3 +911,20 @@ def test_workflow_defers_the_tracker_refresh_to_the_main_session():
     js = _read(WORKFLOW)
     deferred = js[js.index("deferred_to_main_session"):]
     assert "Tracker-list refresh" in deferred and "Step 6.7" in deferred
+
+
+SIGNING_PHRASES = (
+    "Delivered-content PRs fail `validate` until the owner signs.",
+    "never run `sign-release.py` or `ssh-keygen -Y sign`",
+)
+
+
+def test_signing_rule_is_stated_where_content_is_committed():
+    """#238: the pipeline, contributors and the conventions all say agents never sign."""
+    for path in (COMMANDS / "update-rules.md", ROOT / "CONTRIBUTING.md", ROOT / "docs" / "AI-PIPELINE-CONVENTIONS.md"):
+        text = _flat(_read(path))
+        for phrase in SIGNING_PHRASES:
+            assert phrase in text, f"{path.name}: missing {phrase!r}"
+    dispatcher = _flat(_read(COMMANDS / "update-rules.md"))
+    assert dispatcher.index("**Signing (#238).**") < dispatcher.index("### 8.1 Commit IOC candidates")
+
