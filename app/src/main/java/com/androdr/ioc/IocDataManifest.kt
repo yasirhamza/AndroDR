@@ -81,7 +81,11 @@ class IocDataManifest(
     /** Forgets the per-file failures recorded by [verified]; called as each refresh starts. */
     fun resetFileFailures() = fileFailures.clear()
 
-    /** [path] is repo-relative, e.g. `ioc-data/c2-domains.yml`. Null = unusable, keep last good data. */
+    /**
+     * [path] is repo-relative, e.g. `ioc-data/c2-domains.yml`. Null = unusable, keep last good data.
+     * A manifest-listed [path] that yields no usable body (fetch failed or threw, too large, hash
+     * mismatch) is recorded for [releaseCheck].
+     */
     suspend fun verified(path: String, maxChars: Int = Int.MAX_VALUE): String? {
         val expected = expectedHash(path) ?: return null
         val body = fetchBody(path) ?: return null.also { fileFailures += path }
@@ -89,6 +93,7 @@ class IocDataManifest(
         return when {
             body.length > maxChars -> {
                 Log.w(TAG, "$path too large: ${body.length} chars, limit $maxChars")
+                fileFailures += path
                 null
             }
             !actual.equals(expected, ignoreCase = true) -> {

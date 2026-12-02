@@ -263,4 +263,26 @@ class IocDataManifestTest {
         gate.outcome = ReleaseOutcome.Refused(IntegrityReason.SIGNATURE_INVALID)
         assertEquals(ReleaseCheck(IntegrityReason.SIGNATURE_INVALID, null), m.releaseCheck())
     }
+
+    @Test
+    fun `an oversized body for a listed file makes releaseCheck release_mismatch`() = runBlocking {
+        val remote = FakeRemote(mapOf(path to "a: 1"))
+        val m = IocDataManifest(remote, FakeReleaseGate())
+        m.resetFileFailures()
+        assertNull(m.verified(path, maxChars = 3))
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.releaseCheck())
+    }
+
+    @Test
+    fun `a fetch that throws for a listed file makes releaseCheck release_mismatch`() = runBlocking {
+        val files = mapOf(path to "a: 1")
+        val manifest = FakeRemote.manifestFor(files)
+        val remote = RemoteText { url ->
+            if (url.endsWith("ioc-data.sha256")) manifest else throw java.io.IOException("reset")
+        }
+        val m = IocDataManifest(remote, FakeReleaseGate())
+        m.resetFileFailures()
+        assertNull(m.verified(path))
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.releaseCheck())
+    }
 }

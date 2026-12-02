@@ -107,8 +107,10 @@ class SigmaRuleFeed(
     /**
      * The default repo under a verified [release]. The rule file list is the keys of the signed
      * `rules.sha256`; the unsigned `rules.txt` is never read here, so it cannot strip a rule. Every
-     * listed file must be fetched and match: one that cannot be, or does not, makes the whole
-     * fetch [IntegrityReason.RELEASE_MISMATCH] (the files that did verify still load).
+     * listed file must be fetched (the fetcher returns null for an oversized or unreadable body),
+     * match, and parse as a rule: one that does not makes the whole fetch
+     * [IntegrityReason.RELEASE_MISMATCH] (the files that did verify still load). A rule the parser
+     * refuses as newer than this build is a #288 rejection, not a mismatch.
      */
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
     private fun fetchDefault(release: ReleaseIndex): RuleFetch {
@@ -132,11 +134,11 @@ class SigmaRuleFeed(
                 textFetcher.get("$baseUrl$file")?.let { file to it } ?: null.also { unfetched += file }
             }
             val loaded = loadRuleFiles(fetched, expectedHashes, requireManifest = true)
-            if (unfetched.isEmpty() && loaded.skipped == 0) {
+            if (unfetched.isEmpty() && loaded.skipped == 0 && loaded.notRules == 0) {
                 loaded
             } else {
-                Log.e(TAG, "Signed rule files failed: ${unfetched.size} unfetchable, " +
-                    "${loaded.skipped} hash mismatch - release_mismatch")
+                Log.e(TAG, "Signed rule files failed: ${unfetched.size} unfetchable (incl. oversized), " +
+                    "${loaded.skipped} hash mismatch, ${loaded.notRules} not a rule - release_mismatch")
                 loaded.copy(integrity = IntegrityReason.RELEASE_MISMATCH)
             }
         } catch (e: Exception) {
@@ -178,14 +180,16 @@ class SigmaRuleFeed(
 
     /**
      * What one repository yielded: the rules it loaded and the files it could not. [skipped] counts
-     * files dropped by the integrity check. [integrity] is non-null only when a default-repo fetch
-     * was refused or did not complete.
+     * files dropped by the integrity check, [notRules] files that parsed as no rule at all (a
+     * newer-schema rule the parser refuses is [rejected] instead, #288). [integrity] is non-null
+     * only when a default-repo fetch was refused or did not complete.
      */
     data class RuleFetch(
         val rules: List<SigmaRule>,
         val rejected: List<RejectedRuleFile>,
         val integrity: IntegrityReason? = null,
         val skipped: Int = 0,
+        val notRules: Int = 0,
     )
 
     /** Production fetcher: plain HTTPS GET, 10 s timeouts, no redirects, 500 KB streaming cap. */
@@ -250,6 +254,7 @@ class SigmaRuleFeed(
             val rules = mutableListOf<SigmaRule>()
             val rejected = mutableListOf<RejectedRuleFile>()
             var skipped = 0
+            var notRules = 0
             for ((file, yaml) in files) {
                 when (val decision = decideRuleFile(file, yaml, expectedHashes, requireManifest)) {
                     is RuleFileDecision.Skip -> {
@@ -257,7 +262,8 @@ class SigmaRuleFeed(
                         skipped++
                     }
                     is RuleFileDecision.Accept -> try {
-                        SigmaRuleParser.parse(yaml)?.let { rules.add(it) }
+                        val rule = SigmaRuleParser.parse(yaml)
+                        if (rule != null) rules.add(rule) else notRules++
                     } catch (e: SigmaRuleParseException) {
                         Log.e(TAG, "Rejected remote rule $file: ${e.message}")
                         rejected.add(RejectedRuleFile(file, declaredId(yaml), e.message ?: "unreadable"))
@@ -272,7 +278,7 @@ class SigmaRuleFeed(
                     }
                 }
             }
-            return RuleFetch(rules, rejected, skipped = skipped)
+            return RuleFetch(rules, rejected, skipped = skipped, notRules = notRules)
         }
 
         private val DECLARED_ID = Regex("""(?m)^id:\s*['"]?([A-Za-z0-9._-]+)""")

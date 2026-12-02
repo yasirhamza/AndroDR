@@ -180,4 +180,24 @@ class SigmaRuleFeedSignedReleaseTest {
         assertEquals(listOf("custom-1"), fetched.custom.rules.map { it.id })
         assertTrue(fetched.all.map { it.id }.containsAll(listOf("androdr-901", "custom-1")))
     }
+
+    @Test
+    fun `a signed rule file that is not a rule at all is release_mismatch`() = runBlocking {
+        val notARule = "just: text\n"
+        val sha = rulesSha + "${ManifestVerifier.sha256(notARule)}  b.yml\n"
+        val fetched = feed(gateFor(sha), extra = mapOf("${base}rules.sha256" to sha, "${base}b.yml" to notARule)).fetch()
+        assertEquals(listOf("androdr-901"), fetched.default?.rules?.map { it.id })
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), fetched.release)
+    }
+
+    @Test
+    fun `a signed rule this build cannot read is reported as rejected, not a release mismatch`() = runBlocking {
+        // #288 forward compatibility: a rule written for a newer schema is a named gap, not tampering.
+        val newer = rule("androdr-950").replace("    category: app_risk\n", "")
+        val sha = rulesSha + "${ManifestVerifier.sha256(newer)}  b.yml\n"
+        val gate = gateFor(sha)
+        val fetched = feed(gate, extra = mapOf("${base}rules.sha256" to sha, "${base}b.yml" to newer)).fetch()
+        assertEquals(listOf("androdr-950"), fetched.default?.rejected?.map { it.ruleId })
+        assertNull(fetched.release.reason)
+    }
 }
