@@ -1,6 +1,7 @@
 # Signed intel releases (v1.0 headline feature) — design
 
-Issue: #238 part 2 (milestone **v1.0**). Status: design, awaiting owner approval.
+Issue: #238 part 2 (milestone **v1.0**). Status: approved by the owner 2026-12-02; implemented
+(AndroDR branch `feat/238-signed-releases`, rules branch `feat/signed-releases`).
 
 ## 1. Intent
 
@@ -173,9 +174,12 @@ only scan a fingerprint for a signing run they started themselves.
 Concurrent PRs: two branches both signing `N+1` conflict on `release.json`;
 the second must rebase and re-sign. Accepted.
 
-### 5.3 Rules-repo CI (`validate.yml`, new job `release-signature`)
+### 5.3 Rules-repo CI (`validate.yml`, a step in the existing required job)
 
-Required as part of the `validate` check:
+A step inside the existing required job "Validate rules.sha256 manifest" (a new
+job would change the required status checks), run by `validation/check-release.py`.
+It catches mistakes; it is not a security boundary, since a PR controls its own
+workflow. Checks:
 
 - `release.json` parses, `format == 1`, hashes match the committed manifests.
 - `ssh-keygen -Y verify -f validation/allowed_signers -I androdr-release
@@ -203,13 +207,17 @@ which is the point.
 Single entry point used by both fetch paths:
 
 ```
-suspend fun currentRelease(): VerifiedRelease?   // null = refuse all remote default-repo content this cycle
-data class VerifiedRelease(val version: Long, val manifestHashes: Map<String, String>)
+interface ReleaseGate {
+    suspend fun current(): ReleaseOutcome   // Verified(ReleaseIndex) or Refused(IntegrityReason)
+    fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason?
+}
+data class ReleaseIndex(val version: Long, val manifestHashes: Map<String, String>)
 ```
+`SignedReleaseVerifier` implements it; `commit(index)` raises the floor.
 
 Steps:
 1. Fetch `release.json` and `release.json.sig` from `RULES_REPO_BASE_URL`
-   via `SafeHttpFetch` (size cap 4 KB each).
+   via `SafeHttpFetch` (`CappedRemoteText`, size cap 4 KB each).
 2. Parse the `SSHSIG` armor; require: magic `SSHSIG`, version 1, namespace
    `androdr-intel-release`, hash algorithm `sha512`, public key type
    `sk-ssh-ed25519@openssh.com`, public key equal to one of the **baked-in
@@ -222,14 +230,14 @@ Steps:
 4. Require the authenticator flags to have **user-present (0x01) and
    user-verified (0x04)** set — a signature made without the fingerprint is
    refused.
-5. Parse `release.json`; require `format == 1`, `version >= floor`, where
+5. Parse `release.json` (`ReleaseIndex.parse`); require `format == 1`, `version >= floor`, where
    `floor = max(persisted highest accepted version, BUILD_MIN_RELEASE_VERSION)`.
    - `version == floor` is accepted (no new publish yet — normal).
    - `version < floor` is refused (rollback).
    - On accept, persist `version` if higher (Preferences DataStore / existing
      settings store; written only after the manifests it covers were
      themselves verified, see 5.5).
-6. Cache the `VerifiedRelease` inside the verifier for 10 minutes (same TTL
+6. Cache the `Verified` outcome inside the verifier for 10 minutes (same TTL
    as the ioc-data manifest today), so every consumer in one refresh — and the
    `ScanOrchestrator` bootstrap call — sees the same release. The verifier is
    a `@Singleton` used by both `SigmaRuleFeed` and `IocDataManifest`, so the
@@ -351,8 +359,9 @@ Rollback below the current version and forgery are both prevented.
 1. Owner generates the two `ed25519-sk` keys (primary + backup YubiKey;
    documented commands, `-O verify-required`). Public keys go into
    `validation/allowed_signers` (rules) and `ReleaseKeys` (app).
-2. Rules-repo PR: signing tool, `allowed_signers`, CI job, first signed
-   `release.json` (`version: 1`). Gate green, merged. Old binaries unaffected.
+2. Rules-repo PR: signing tool, `allowed_signers`, CI step, first signed
+   `release.json` (`version` = the signing time in UTC seconds, 5.1). Gate
+   green, merged. Old binaries unaffected.
 3. AndroDR PR: verifier, wiring, health reasons, #245 finding, tests, submodule
    bump to the signed `main` commit. CI green.
 4. v1.0 release build — release builds are gated on the pinned submodule
@@ -379,17 +388,21 @@ AndroDR unit tests:
   app's baked keys; its hashes match the submodule's manifests;
   `validation/allowed_signers` == `ReleaseKeys`; `BUILD_MIN_RELEASE_VERSION`
   equals the submodule's version.
-- Fixtures: OpenSSH's `sk-dummy` provider (`regress/misc/sk-dummy`, loaded
-  via `SSH_SK_PROVIDER`) makes genuine `sk-ssh-ed25519` signatures in
-  software with chosen flags, including the no-UV negative case. At least one
-  fixture is additionally signed by a real YubiKey to prove the hardware
-  output matches.
+- Fixtures (as built): a test-only Kotlin signer (`TestSkSigner`, BouncyCastle
+  Ed25519 emitting the `sk-ssh-ed25519` SSHSIG wire format) makes genuine
+  signatures with chosen flags and fields, including the no-UV negative case;
+  OpenSSH's `sk-dummy` provider was not needed. Real YubiKey signatures
+  (`release-sig/`: the first signed release, primary key, and the backup
+  key's public key) guard against the test signer and the verifier sharing a
+  misreading of the format.
 
 Rules repo: `release-signature` job (5.3), with a negative self-test (tampered
 copy must fail verify).
 
-Adversary harness: fixtures for unsigned / tampered / rolled-back releases,
-asserting fail-closed + the integrity finding.
+Adversary harness: fixtures for unsigned / tampered / rolled-back / mismatched
+releases, asserting fail-closed and the feed_health reason. An unsigned release
+(missing `.sig`) is `release_unreachable`, an outage, not an integrity failure;
+on a first occurrence androdr-114 does not fire for any of them (5.6).
 
 ## 8. Left to the builder
 
