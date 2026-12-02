@@ -243,4 +243,24 @@ class SshSigTest {
         for (i in 10..13) blob[i] = 0xFF.toByte()
         assertInvalid("truncated", verify(TestSkSigner.armor(blob)))
     }
+
+    @Test
+    fun `non-empty reserved field is refused`() {
+        // OpenSSH writes an empty reserved string; a non-empty one is not a signature it made.
+        val o = Options(reserved = byteArrayOf(1))
+        assertInvalid("bad_reserved", verify(signer.sign(message, o)))
+    }
+
+    @Test
+    fun `an allowed key whose raw bytes are not a valid point is refused without throwing`() {
+        // y = 2^255 - 1 is not canonical (>= p); BouncyCastle rejects it when building the key.
+        val goodKey = signer.publicKeyBlob
+        val rawAt = 4 + TestSkSigner.SK_TYPE.length + 4
+        val badKey = goodKey.copyOf().also { k -> for (i in rawAt until rawAt + 32) k[i] = 0xFF.toByte() }
+        badKey[rawAt + 31] = 0x7F
+        val blob = signer.blob(message)
+        val at = (0..blob.size - goodKey.size).first { i -> goodKey.indices.all { blob[i + it] == goodKey[it] } }
+        badKey.copyInto(blob, at)
+        assertInvalid("bad_key", verify(TestSkSigner.armor(blob), keys = listOf(badKey)))
+    }
 }

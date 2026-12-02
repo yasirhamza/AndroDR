@@ -12,9 +12,10 @@ import java.util.Base64
  *
  * Accepts only: magic `SSHSIG`, version 1, publickey and signature both of type
  * `sk-ssh-ed25519@openssh.com`, a publickey string byte-equal to one of the allowed keys
- * (application included), an `ssh:` application, the expected namespace, hash `sha512`,
- * authenticator flags with user-present and user-verified set, and no trailing bytes at
- * any level. Everything else is [Result.Invalid]; nothing here throws on bad input.
+ * (application included) that is a valid Ed25519 point, an `ssh:` application, the expected
+ * namespace, an empty reserved field (what OpenSSH writes), hash `sha512`, authenticator flags
+ * with user-present and user-verified set, and no trailing bytes at any level. Everything else
+ * is [Result.Invalid], including a corrupt allowed key; bad input never throws.
  */
 object SshSig {
 
@@ -65,6 +66,7 @@ object SshSig {
         val hashAlg = outer.readString()
         val signature = outer.readString()
         if (!outer.atEnd()) refuse("trailing_bytes")
+        if (reserved.isNotEmpty()) refuse("bad_reserved")
 
         val key = Reader(publicKey)
         if (!key.readString().contentEquals(ascii(SK_ED25519))) refuse("wrong_key_type")
@@ -95,8 +97,13 @@ object SshSig {
         // What the authenticator signed: SHA-256(application) ‖ flags ‖ counter ‖ SHA-256(signed data)
         val fidoMessage = sha256(application) + flags + counter + sha256(signedData)
 
+        val keyParams = try {
+            Ed25519PublicKeyParameters(rawKey, 0)
+        } catch (_: IllegalArgumentException) {
+            refuse("bad_key")
+        }
         val verifier = Ed25519Signer()
-        verifier.init(false, Ed25519PublicKeyParameters(rawKey, 0))
+        verifier.init(false, keyParams)
         verifier.update(fidoMessage, 0, fidoMessage.size)
         if (!verifier.verifySignature(ed25519Sig)) refuse("bad_signature")
     }
