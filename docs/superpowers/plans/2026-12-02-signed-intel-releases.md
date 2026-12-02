@@ -42,12 +42,12 @@
 - [ ] **Step 1 [OWNER]: Primary key** (Bio YubiKey plugged in)
 
 ```bash
-ssh-keygen -t ed25519-sk -O verify-required -O application=ssh:androdr-release \
+ssh-keygen -t ed25519-sk -O resident -O verify-required -O application=ssh:androdr-release \
   -C androdr-release-primary -f ~/.ssh/id_ed25519_sk_androdr_release
 ```
 Expected: asks for PIN/fingerprint, writes the handle and a `.pub` file.
 
-- [ ] **Step 2 [OWNER]: Backup key** (second YubiKey): the same command with `-C androdr-release-backup -f ~/.ssh/id_ed25519_sk_androdr_release_backup`. Store this YubiKey away from the primary afterwards.
+- [ ] **Step 2 [OWNER]: Backup key** (second YubiKey): the same command with `-C androdr-release-backup -f ~/.ssh/id_ed25519_sk_androdr_release_backup`. Store this YubiKey away from the primary afterwards. `-O resident` keeps the key on the YubiKey itself, so a lost or wiped laptop is recoverable: on any machine, `ssh-keygen -K` (PIN + touch) re-creates the handle files from the YubiKey.
 
 - [ ] **Step 3: Record the public keys.** The agent copies both `.pub` lines (public, safe to read) into the plan's working notes for Tasks R1 and 4.
 
