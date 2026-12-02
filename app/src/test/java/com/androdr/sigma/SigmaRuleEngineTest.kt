@@ -116,7 +116,8 @@ class SigmaRuleEngineTest {
     // -- #238: default-repo and custom-URL rules are kept apart ------------------
 
     private val verified = com.androdr.integrity.ReleaseCheck(null, null)
-    private val refused = com.androdr.integrity.ReleaseCheck(com.androdr.integrity.IntegrityReason.SIGNATURE_INVALID, null)
+    private val refused =
+        com.androdr.integrity.ReleaseCheck(com.androdr.integrity.IntegrityReason.SIGNATURE_INVALID, null)
 
     private fun fetched(
         default: List<SigmaRule>?,

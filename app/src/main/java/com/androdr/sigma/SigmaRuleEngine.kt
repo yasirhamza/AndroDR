@@ -200,7 +200,10 @@ class SigmaRuleEngine @Inject constructor(
         }
         rules = merged
         remoteRulesLoaded = default.rules.isNotEmpty() || custom.rules.isNotEmpty()
-        Log.i(TAG, "Total rules after merge: ${rules.size} (${defaultById.size} default-repo, ${custom.rules.size} custom)")
+        Log.i(
+            TAG,
+            "Total rules after merge: ${rules.size} (${defaultById.size} default-repo, ${custom.rules.size} custom)",
+        )
     }
 
     fun hasRemoteRules(): Boolean = remoteRulesLoaded

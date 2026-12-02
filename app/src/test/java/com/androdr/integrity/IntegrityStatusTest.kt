@@ -169,8 +169,11 @@ class IntegrityStatusTest {
             .integrityFailureMs)
         assertEquals(0L, IntegrityStatus.facts(listOf(row(rules, null)), mapOf(rules to 0L), emptyMap())
             .integrityFailureMs)
-        assertEquals(0L, IntegrityStatus.facts(listOf(row(rules, "release_unreachable")), mapOf(rules to 0L), emptyMap())
-            .integrityFailureMs)
+        assertEquals(
+            0L,
+            IntegrityStatus.facts(listOf(row(rules, "release_unreachable")), mapOf(rules to 0L), emptyMap())
+                .integrityFailureMs,
+        )
     }
 
     @Test
@@ -194,7 +197,8 @@ class IntegrityStatusTest {
 
     @Test
     fun `a start after the attempt never gives a negative duration`() {
-        val f = IntegrityStatus.facts(listOf(row(rules, "signature_invalid")), mapOf(rules to t0 + hour), mapOf(rules to t0 + hour))
+        val late = mapOf(rules to t0 + hour)
+        val f = IntegrityStatus.facts(listOf(row(rules, "signature_invalid")), late, late)
         assertEquals(IntegrityStatus.Facts(0L, 0L), f)
     }
 }

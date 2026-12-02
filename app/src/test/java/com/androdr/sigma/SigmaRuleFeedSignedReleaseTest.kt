@@ -185,7 +185,8 @@ class SigmaRuleFeedSignedReleaseTest {
     fun `a signed rule file that is not a rule at all is release_mismatch`() = runBlocking {
         val notARule = "just: text\n"
         val sha = rulesSha + "${ManifestVerifier.sha256(notARule)}  b.yml\n"
-        val fetched = feed(gateFor(sha), extra = mapOf("${base}rules.sha256" to sha, "${base}b.yml" to notARule)).fetch()
+        val extra = mapOf("${base}rules.sha256" to sha, "${base}b.yml" to notARule)
+        val fetched = feed(gateFor(sha), extra = extra).fetch()
         assertEquals(listOf("androdr-901"), fetched.default?.rules?.map { it.id })
         assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), fetched.release)
     }
