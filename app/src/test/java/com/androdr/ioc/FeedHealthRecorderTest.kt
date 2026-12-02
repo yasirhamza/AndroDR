@@ -71,7 +71,7 @@ class FeedHealthRecorderTest {
         assertNull(result)
         val row = cap.captured
         assertEquals(1, row.consecutiveFailures)
-        assertEquals("boom", row.lastError)
+        assertEquals("fixed form, never exception text (#236)", "exception:IllegalStateException", row.lastError)
         assertEquals("prior success preserved on exception", 5L, row.lastSuccessAt)
     }
 

@@ -63,7 +63,9 @@ class FeedHealthRecorder(
         val result: T = try {
             block()
         } catch (e: Exception) {
-            recordFailureSafe(feedId, now, e.message ?: e.javaClass.simpleName)
+            // Fixed form only: exception text can carry attacker-influenced strings (#236).
+            Log.d(TAG, "Feed $feedId threw: ${e.message}")
+            recordFailureSafe(feedId, now, "exception:${e.javaClass.simpleName}")
             return null
         }
         val integrity = integrityFailure(result)
