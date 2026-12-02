@@ -1,0 +1,348 @@
+# Signed intel releases (v1.0 headline feature) — design
+
+Issue: #238 part 2 (milestone **v1.0**). Status: design, awaiting owner approval.
+
+## 1. Intent
+
+AndroDR pulls rules and IOC data from `android-sigma-rules` `main` every 12 h
+(`IntelRefresher`, via `IocUpdateWorker`) and from the manual refresh paths.
+Merging to rules `main` ships content to every install without an app release.
+Today the only integrity control is the pair of hash manifests (`rules.sha256`,
+`ioc-data.sha256`), which are fetched over the **same channel** as the files
+they describe. They detect transport desync and per-file CDN tampering, not a
+compromise of the repo, the GitHub org, or the owner's GitHub account. Such a
+compromise would let an attacker blind detection fleet-wide, or push weaponised
+false positives (flag a bank / 2FA app as malware) within one refresh cycle.
+
+After this feature, the app accepts default-repo rule and IOC content **only
+if the owner approved it**, proven by a signature made on a hardware key that
+never leaves the owner's possession. This is the gate for going from beta to
+production (v1.0).
+
+## 2. Goals, non-goals, anti-goals
+
+Goals
+- G1. Remote rules and remote `ioc-data` are used only when covered by a valid
+  owner signature.
+- G2. Rollback protection: a validly signed but *older* release is refused.
+- G3. Rules and IOC data always come from the same signed release (no mixing
+  a new rule set with an old IOC set).
+- G4. Losing or breaking one signing key does not require an emergency app
+  release.
+- G5. Owner workload: one signing action (fingerprint) per publish, only when
+  content changes.
+- G6. A verification failure is visible on the device (feed health + the
+  stale-intel finding), distinguishable from a plain network outage.
+
+Non-goals
+- Custom rule URLs from settings (user-chosen, stay lenient, unsigned).
+- Third-party mirror feeds (MVT, HaGeZi, ThreatFox, Zimperium, OSV, CISA KEV,
+  etc.) — not ours to sign. Their existing controls are unchanged.
+- The bundled cold-start copies in `app/src/main/res/raw/` — they ship inside
+  the signed APK already.
+- Signature expiry / freshness (owner decision 2026-12-02: **no expiry**).
+
+Anti-goals (would make this a failure even if it "works")
+- The private key, or anything that can sign without the owner's finger,
+  being reachable by GitHub, CI, the `/update-rules` pipeline, or any agent
+  running as the owner's user.
+- Any fallback that loads unsigned default-repo content (fail-open).
+- A merge that is unsigned reaching `main` in normal operation and silently
+  dropping remote content on every phone.
+- Hand-rolled Ed25519 arithmetic.
+
+## 3. Constraints and facts found
+
+- Owner's signing hardware: **YubiKey C Bio – FIDO Edition**, firmware 5.7.2,
+  FIDO-only (no OpenPGP / PIV / CCID), PIN set, fingerprints enrolled,
+  "always require user verification" on. → Signing must use FIDO2 via
+  OpenSSH security keys: key type `ed25519-sk`, `ssh-keygen -Y sign`.
+  The owner has a second YubiKey (model to confirm; any FIDO2 key with Ed25519
+  works as backup).
+- App `minSdk = 26`: no platform Ed25519. BouncyCastle `bcprov-jdk18on` 1.85
+  is already in the version catalog (test scope only).
+- Rules repo `main` is branch-protected with `enforce_admins`; required check
+  `validate`. All changes land by PR (~10 merges/month recently). No workflow
+  commits to `main` automatically (`ioc-drift.yml` only reports).
+- Default-repo fetch paths today:
+  - `SigmaRuleFeed.fetchFromRepo` — `rules.txt`, `rules.sha256`, then each rule
+    file; fail-closed for the default repo (`requireManifest = true`).
+    It uses its own blocking `HttpURLConnection` fetch (500 KB cap), not
+    `SafeHttpFetch`. Callers: `IntelRefresher.refreshSigmaRules` (records
+    feed health) and the cold-start bootstrap in `ScanOrchestrator` (the one
+    sanctioned unrecorded call).
+  - `IocDataManifest` — `ioc-data.sha256` (10 min cache), then per-file
+    `verified(path)` via `SafeHttpFetch`. Consumers: `PublicRepoIocFeed`
+    (which also verifies `campaigns.yml` and hands it to `CampaignRegistry`),
+    `OemPrefixResolver`, `BrandImpersonationResolver`, `TrackerRegistry`.
+  - All hashing goes through `ManifestVerifier`.
+- Remote rules live in memory (`SigmaRuleEngine.setRemoteRules`); an empty or
+  failed fetch keeps the previous in-memory set. Remote IOC rows persist in
+  Room. So "keep last good content" holds within a process; after a restart a
+  failed verification means bundled-only rules until the next good fetch.
+- `feed_health` + `FeedHealthRecorder` exist; `CRITICAL_FEEDS = {sigma_rules,
+  public_repo_ioc}`, critical stale threshold 36 h. #245 (stale-intel finding)
+  is designed but not built; it notes the need to tell a security failure from
+  an outage.
+- Safe-ordering protocol for rules changes (CLAUDE.md) and the
+  `RuleManifestIntegrityTest` / `IocDataManifestIntegrityTest` gates against
+  the pinned submodule.
+- Old app binaries must keep working unchanged after the rules repo starts
+  publishing signed releases (they ignore unknown files).
+
+## 4. Approaches considered
+
+- **A. One signature per manifest** (`rules.sha256.sig`, `ioc-data.sha256.sig`,
+  two counters). Smallest app change. Rejected: two fingerprints when a merge
+  touches both, and an attacker controlling the channel can pair independently
+  signed halves from different times (violates G3).
+- **B. One signed release index per publish — CHOSEN by owner 2026-12-02.**
+  A small `release.json` names a monotonic version and the SHA-256 of both
+  manifests; one `release.json.sig`. One fingerprint, one counter, rules and
+  IOC data bound together. The existing manifests and per-file checks stay
+  exactly as they are underneath.
+- **C. Sign every file.** Rejected: dozens of fingerprints per publish, no
+  security gain over B.
+
+Key custody options considered: (1) hardware key with owner touch — **chosen**;
+(2) key in a GitHub Actions secret — rejected, a GitHub compromise yields the
+key, which is the threat; (3) file key on an offline machine — same strength
+as (1), more friction.
+
+Verification library: BouncyCastle lightweight `Ed25519Signer` (pinned to the
+catalog version) — owner did not object. Rejected: hand-rolled Ed25519
+(anti-goal), Tink (much larger, more surface than needed), platform API
+(absent below API 33).
+
+## 5. Design
+
+### 5.1 Release index (rules repo root)
+
+`release.json` (UTF-8, LF, canonical form produced only by the signing tool):
+
+```json
+{
+  "format": 1,
+  "version": 42,
+  "manifests": {
+    "rules.sha256": "<lowercase hex sha256 of the file's bytes>",
+    "ioc-data.sha256": "<lowercase hex sha256>"
+  }
+}
+```
+
+- `version` is the signing time in UTC Unix seconds, and strictly greater than
+  the version on `main` (tool uses `max(now, main.version + 1)`). Time-based
+  versions make every signature unique and ordered: any release signed later
+  — including a fresh re-sign after an abandoned PR — supersedes everything
+  signed before it (see 5.7).
+- Hashes are over the exact UTF-8 text the app fetches, computed with
+  `ManifestVerifier.sha256` semantics (same as today's per-file checks).
+- `format` lets a later binary recognise a future layout; this binary rejects
+  any `format` other than `1` (fail closed).
+
+`release.json.sig`: an OpenSSH `SSHSIG` armored signature over the exact bytes
+of `release.json`, namespace **`androdr-intel-release`**, hash `sha512`, made
+by an `ed25519-sk` key.
+
+### 5.2 Signing tool (rules repo, `scripts/sign-release.sh` or `.py`)
+
+Run by the owner on their machine, on the PR branch, as the last step before
+merge:
+
+1. Refuse unless the working tree is clean and the branch is up to date with
+   `origin/main`.
+2. Regenerate `rules.sha256` and `ioc-data.sha256` with the documented
+   commands (so the owner can't sign a stale manifest).
+3. Read `version` from `origin/main:release.json`; write `release.json` with
+   `max(now_utc_seconds, main_version + 1)` and the two manifest hashes.
+   Sign only after the PR's reviews have passed — signing is the last act
+   before merge, and anything signed is shippable (5.7).
+4. **Show what is being signed** before asking for the fingerprint: version,
+   the list of changed rule / ioc-data files vs `origin/main` (names + line
+   counts), and the two manifest hashes. Ask for explicit `y`.
+5. `ssh-keygen -Y sign -f <sk key handle> -n androdr-intel-release
+   release.json` → owner touches the key and scans a fingerprint.
+6. Verify locally with `ssh-keygen -Y verify` against `allowed_signers`, then
+   commit `release.json` + `release.json.sig` (+ regenerated manifests).
+
+The key handle file (`id_ed25519_sk_androdr_release`) contains no secret; it is
+useless without the physical key and the owner's fingerprint. Owner habit:
+only scan a fingerprint for a signing run they started themselves.
+
+Concurrent PRs: two branches both signing `N+1` conflict on `release.json`;
+the second must rebase and re-sign. Accepted.
+
+### 5.3 Rules-repo CI (`validate.yml`, new job `release-signature`)
+
+Required as part of the `validate` check:
+
+- `release.json` parses, `format == 1`, hashes match the committed manifests.
+- `ssh-keygen -Y verify -f validation/allowed_signers -I androdr-release
+  -n androdr-intel-release -s release.json.sig < release.json` passes.
+- On PRs: `version` is strictly greater than the base branch's `version`
+  whenever any file covered by the manifests, either manifest, or
+  `release.json` changed. A PR that touches no delivered content may leave
+  `release.json` alone.
+- `validation/allowed_signers` holds the same two public keys baked into the
+  app, **each line carrying the `verify-required` option** — without it
+  `ssh-keygen -Y verify` accepts touch-only signatures the app would refuse
+  (the option lives in the key handle, not the public key). A cross-check
+  test in AndroDR (below) keeps the keys and the option in sync.
+
+Effect: in normal operation an unsigned or stale-signed merge cannot reach
+`main`, so phones never see a "merged but unsigned" state. If branch
+protection itself is bypassed (the attack case), phones refuse the content —
+which is the point.
+
+### 5.4 App: `SignedReleaseVerifier` (new, `com.androdr.integrity`)
+
+Single entry point used by both fetch paths:
+
+```
+suspend fun currentRelease(): VerifiedRelease?   // null = refuse all remote default-repo content this cycle
+data class VerifiedRelease(val version: Long, val manifestHashes: Map<String, String>)
+```
+
+Steps:
+1. Fetch `release.json` and `release.json.sig` from `RULES_REPO_BASE_URL`
+   via `SafeHttpFetch` (size cap 4 KB each).
+2. Parse the `SSHSIG` armor; require: magic `SSHSIG`, version 1, namespace
+   `androdr-intel-release`, hash algorithm `sha512`, public key type
+   `sk-ssh-ed25519@openssh.com`, public key equal to one of the **baked-in
+   keys** (exact blob match, application string included).
+3. Rebuild the SSHSIG signed data (`"SSHSIG" ‖ string(namespace) ‖
+   string(reserved) ‖ string("sha512") ‖ string(SHA-512(release.json))`) and
+   the FIDO message (`SHA-256(application) ‖ flags ‖ counter ‖
+   SHA-256(signed data)`); verify the Ed25519 signature over it with
+   BouncyCastle `Ed25519Signer`.
+4. Require the authenticator flags to have **user-present (0x01) and
+   user-verified (0x04)** set — a signature made without the fingerprint is
+   refused.
+5. Parse `release.json`; require `format == 1`, `version >= floor`, where
+   `floor = max(persisted highest accepted version, BUILD_MIN_RELEASE_VERSION)`.
+   - `version == floor` is accepted (no new publish yet — normal).
+   - `version < floor` is refused (rollback).
+   - On accept, persist `version` if higher (Preferences DataStore / existing
+     settings store; written only after the manifests it covers were
+     themselves verified, see 5.5).
+6. Cache the `VerifiedRelease` inside the verifier for 10 minutes (same TTL
+   as the ioc-data manifest today), so every consumer in one refresh — and the
+   `ScanOrchestrator` bootstrap call — sees the same release. The verifier is
+   a `@Singleton` used by both `SigmaRuleFeed` and `IocDataManifest`, so the
+   bootstrap path is covered without rewiring it.
+
+Baked-in keys: two `sk-ssh-ed25519@openssh.com` public keys (primary + backup)
+as constants in `com.androdr.integrity.ReleaseKeys`. `BUILD_MIN_RELEASE_VERSION`
+is generated at build time from the pinned submodule's `release.json`, so a
+fresh install cannot be rolled back below the release that was current when
+the APK was built.
+
+### 5.5 App: wiring into the existing fetch paths
+
+- `SigmaRuleFeed.fetchFromRepo(DEFAULT_BASE_URL, requireManifest = true)`:
+  get `currentRelease()`; if null, load nothing (keep in-memory set). Fetch
+  `rules.sha256`; its SHA-256 must equal `manifestHashes["rules.sha256"]`, else
+  load nothing. Everything after that is unchanged. Custom URLs: untouched.
+- `IocDataManifest.hashes()`: same, for `ioc-data.sha256`. A null release or a
+  manifest-hash mismatch yields an empty map → existing fail-closed behaviour
+  for every consumer.
+- `rules.txt` stays unsigned on purpose: a rule file absent from the signed
+  `rules.sha256` is already refused, so `rules.txt` can only *omit* files
+  (denial, equivalent to blocking the network).
+
+### 5.6 Visibility (G6, folds in #245)
+
+- `FeedHealthRecorder` gains fixed-string failure reasons for the
+  `sigma_rules` and `public_repo_ioc` rows (never exception text — #236 rule):
+  - **Security class, alarm immediately:** `signature_invalid` (bad or
+    unparseable signature, unknown key, missing UV flag, wrong namespace or
+    format), `rollback_refused` (`version < floor`).
+  - **Outage class, normal staleness rules:** `release_unreachable` (index or
+    signature not fetchable), `release_mismatch` (a manifest's hash differs
+    from the signed index). Mismatch happens for a few minutes after every
+    legitimate publish, because `raw.githubusercontent.com` caches each file
+    separately and phones can see two commits at once. It can never cause
+    unsigned content to be *accepted* (it fails closed), so treating it as an
+    outage loses no protection. A mismatch that persists for 2 consecutive
+    refresh cycles is escalated to the security class.
+- Build #245 as specified in the issue body (per-row stale finding using
+  `FeedHealthDao.staleSince`, `device_auditor` / `device_posture`, capped
+  medium), plus an `intel_integrity_failure` field set by the security-class
+  reasons, so tampering produces the finding immediately rather than after
+  36 h. Rule authored, bundled, and mirrored to the submodule per convention.
+
+### 5.7 Accepted residuals
+
+1. **Freeze at current content.** With no expiry, an attacker who controls the device's network path while the
+phone is already current can serve that same signed release forever; the phone
+keeps correct content but silently misses later publishes. This is
+indistinguishable from "the owner hasn't published". Owner accepted this
+trade on 2026-12-02 in exchange for signing only when content changes.
+Rollback below the current version and forgery are both prevented.
+2. **Signed but never shipped.** Signing happens on the PR branch, so a
+   signed `release.json` for content that never reached `main` (abandoned,
+   reverted, re-signed after rebase) stays publicly copyable. Until the next
+   real publish, an attacker controlling the channel could serve it. Because
+   versions are signing timestamps, the next real publish supersedes it on
+   every phone. Mitigations: sign only after reviews pass; if signed content
+   is later found to be bad, publish a fresh signed release immediately (a
+   no-content-change re-sign is enough).
+3. **Key compromise needs an app release.** Two keys are baked in and there
+   is no on-line way to withdraw one. A lost key is covered (G4); a key
+   believed compromised is removed by shipping an app build without it.
+   Compromise requires the physical YubiKey plus a matching fingerprint (or
+   PIN fallback), so this is accepted rather than adding a key-list
+   mechanism.
+
+## 6. Rollout (safe ordering)
+
+1. Owner generates the two `ed25519-sk` keys (primary + backup YubiKey;
+   documented commands, `-O verify-required`). Public keys go into
+   `validation/allowed_signers` (rules) and `ReleaseKeys` (app).
+2. Rules-repo PR: signing tool, `allowed_signers`, CI job, first signed
+   `release.json` (`version: 1`). Gate green, merged. Old binaries unaffected.
+3. AndroDR PR: verifier, wiring, health reasons, #245 finding, tests, submodule
+   bump to the signed `main` commit. CI green.
+4. v1.0 release build — release builds are gated on the pinned submodule
+   commit being on rules `main` (ancestor check in the release workflow), so
+   an APK can never bake a `BUILD_MIN_RELEASE_VERSION` from an unmerged,
+   re-signable branch → full release battery (emulators + F916B clean install +
+   adversary emulation with new fixtures for signature failure, rollback, and
+   unsigned manifest) → Play.
+
+From step 2 onward every rules/IOC merge needs the owner's signature.
+
+## 7. Tests and gates (regression policy)
+
+AndroDR unit tests:
+- Verifier: valid signature (real fixture made with an `ed25519-sk` key);
+  each byte-flip of `release.json` → refused; wrong namespace; non-baked key;
+  `sk` flags without UV → refused; non-`sk` `ssh-ed25519` key → refused;
+  `format != 1`; `version < floor` refused; `version == floor` accepted;
+  truncated/oversized/garbled armor.
+- Wiring: manifest whose hash ≠ release entry → no rules / no ioc-data;
+  null release → existing in-memory rules kept, health reason recorded.
+- Cross-checks against the pinned submodule (siblings of
+  `RuleManifestIntegrityTest`): `release.json` signature verifies with the
+  app's baked keys; its hashes match the submodule's manifests;
+  `validation/allowed_signers` == `ReleaseKeys`; `BUILD_MIN_RELEASE_VERSION`
+  equals the submodule's version.
+- Fixtures: OpenSSH's `sk-dummy` provider (`regress/misc/sk-dummy`, loaded
+  via `SSH_SK_PROVIDER`) makes genuine `sk-ssh-ed25519` signatures in
+  software with chosen flags, including the no-UV negative case. At least one
+  fixture is additionally signed by a real YubiKey to prove the hardware
+  output matches.
+
+Rules repo: `release-signature` job (5.3), with a negative self-test (tampered
+copy must fail verify).
+
+Adversary harness: fixtures for unsigned / tampered / rolled-back releases,
+asserting fail-closed + the integrity finding.
+
+## 8. Left to the builder
+
+- Exact file layout of the signing tool (shell vs Python) and its prompts.
+- Where the floor version is persisted (DataStore vs existing settings store).
+- Docs: CLAUDE.md manifest sections rewritten to include signing;
+  `docs/ARCHITECTURE.md` integrity section; rules-repo README "how to publish".
