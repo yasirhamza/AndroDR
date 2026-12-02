@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.androdr.ioc.RULES_REPO_BASE_URL
 import com.androdr.privacy.model.TrackerCategory
 import com.androdr.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -83,10 +84,21 @@ class SettingsRepository @Inject constructor(
             if (host.isEmpty()) return false
             // Block private/reserved IP ranges and localhost
             if (isPrivateOrReservedHost(host)) return false
+            // The default repo is fetched only under a signed release; as a custom URL it
+            // would load unsigned (#238).
+            if (isDefaultRulesRepo(host, uri.path.orEmpty())) return false
             true
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** Host + path equal to [RULES_REPO_BASE_URL] (case, repeated and trailing slashes, `refs/heads/` ignored). */
+    private fun isDefaultRulesRepo(host: String, path: String): Boolean {
+        val default = java.net.URI(RULES_REPO_BASE_URL)
+        fun norm(p: String) = p.lowercase().split('/').filter { it.isNotEmpty() }.joinToString("/")
+            .replace(Regex("/refs/heads/([^/]+)$"), "/$1")
+        return host.equals(default.host, ignoreCase = true) && norm(path) == norm(default.path)
     }
 
     // Checking multiple private/reserved IP ranges requires individual early returns
