@@ -61,13 +61,14 @@ unconditional:
   #     com.touchtype.* sibling APKs an attacker could publish).
   #
   # NOT-added intentionally:
-  #   * com.aura.*  — IronSource AppCloud sponsored-app installer (different
-  #     vendor than the Aura identity-protection brand). The project's own
-  #     known_good_apps.json catalogs 5+ com.aura.oobe.* / com.aura.jet.*
-  #     packages as "App from <carrier>. Installs apps on oobe and is made
-  #     by advertising company 'ironSource'." Existing exclusion comment at
-  #     conditional/us_carrier_tmobile (below) is the standing project
-  #     stance. Detection of these as Unrecognized System App is intended.
+  #   * com.aura.*  — IronSource/Unity Aura (AppCloud) sponsored-app installer
+  #     (different vendor than the Aura identity-protection brand). Not a
+  #     prefix here only so the namespace isn't trusted wholesale. POLICY
+  #     (owner, 2026-12-02): OEM/carrier-preinstalled ad installers (Aura
+  #     com.aura.* / com.orange.aura.oobe, Digital Turbine com.dti.*) are
+  #     factory OEM software, not a security finding. They are recognised
+  #     as OEM through known_good_apps.json (category OEM), so androdr-015
+  #     (Unrecognized System App) does not fire on them, by design.
   partner_preinstall_prefixes:
     - "com.touchtype.swiftkey"    # SwiftKey (Microsoft-owned, exact-match — TouchType Ltd. namespace isn't reserved on Play, so a trailing-dot prefix would create a spoofing surface)
     - "com.microsoft.appmanager"  # Microsoft Phone Link / Link to Windows (exact-match; trailing dot covered via Kotlin startsWith semantics for variants like com.microsoft.appmanager.cn)
@@ -330,9 +331,9 @@ conditional:
 
   # US carrier-branded builds: these prefixes apply only when the build
   # brand matches the carrier, typically on carrier-branded phones.
-  # NOTE: com.ironsrc.aura.* is intentionally EXCLUDED — IronSource Aura
-  # silently installs sponsored apps and should be flagged as invasive
-  # bloatware regardless of carrier build.
+  # NOTE: com.ironsrc.aura.* is intentionally not a prefix here (no
+  # wholesale namespace trust). It is not a security finding either; see
+  # the OEM/carrier ad-installer policy under partner_preinstall above.
   us_carrier_tmobile:
     manufacturer_match: []
     brand_match: ["tmobile"]
