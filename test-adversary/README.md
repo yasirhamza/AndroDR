@@ -85,7 +85,7 @@ Track 3 and 4 run without MalwareBazaar credentials.
 Each `intel_release` scenario serves a rules-repo tree from this host and checks that the
 debug build refuses it, fail-closed, with the right `feed_health` reason, and does not raise
 androdr-114 on the first occurrence. Every integrity reason (`signature_invalid`,
-`rollback_refused`, `release_mismatch`) alarms only once it has persisted 1 h, because per-file
+`rollback_refused`, `release_mismatch`) alarms only once it is re-observed at least 1 h after it began, because per-file
 CDN caching after a legitimate publish can briefly produce each of them:
 
 | Scenario | Served | Reason | androdr-114 |

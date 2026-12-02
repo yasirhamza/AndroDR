@@ -265,8 +265,11 @@ the APK was built.
   - **Outage class, normal staleness rules:** `release_unreachable` (index or
     signature not fetchable).
 - Every refusal fails closed immediately. The *alarm* for an integrity-class
-  reason waits until a run of them has persisted for 1 h of wall-clock time
-  (`IntegrityStatus.INTEGRITY_ESCALATE_MS`). Reason: `raw.githubusercontent.com`
+  reason waits until the failure has been re-observed at least 1 h after its run
+  began (`IntegrityStatus.INTEGRITY_ESCALATE_MS`): the row's `lastAttemptAt`, the
+  latest refresh that still failed, minus the run start. The audit's own clock is
+  not used, so a single failure left in the row does not alarm just because the
+  next audit comes hours later (the pre-scan throttle is 1 h, the worker 12 h). Reason: `raw.githubusercontent.com`
   caches each file separately for a few minutes after every legitimate publish,
   and that skew hits the index/signature pair as well as the manifests. A phone
   can be served a new `release.json` with the old `release.json.sig`
@@ -286,9 +289,9 @@ the APK was built.
     both raise false alarms.)*
 - Build #245 as specified in the issue body (per-row stale finding using
   `FeedHealthDao.staleSince`, `device_auditor` / `device_posture`, capped
-  medium), plus an `intel_integrity_failure` field set by a persistent
-  integrity-class run, so tampering produces the finding after 1 h rather than
-  after 36 h of staleness. Rule authored, bundled, and mirrored to the submodule
+  medium), plus an `intel_integrity_failure` field set by an integrity-class
+  failure re-observed at least 1 h after it began, so tampering produces the
+  finding after about 1 h rather than after 36 h of staleness. Rule authored, bundled, and mirrored to the submodule
   per convention.
 
 ### 5.7 Accepted residuals
@@ -313,6 +316,13 @@ Rollback below the current version and forgery are both prevented.
    Compromise requires the physical YubiKey plus a matching fingerprint (or
    PIN fallback), so this is accepted rather than adding a key-list
    mechanism.
+4. **Alternating tampering and dropped connections delays the alarm.** An
+   on-path attacker who alternates tampered responses with dropped
+   connections (`release_unreachable`) resets the 1 h integrity run each
+   time, so `intel_integrity_failure` never fires. The stale-critical branch
+   of androdr-114 (36 h without a verified success) still fires, so the
+   alarm is delayed to about 36 h, not suppressed. Content is never accepted
+   meanwhile: every refusal fails closed.
 
 ## 6. Rollout (safe ordering)
 

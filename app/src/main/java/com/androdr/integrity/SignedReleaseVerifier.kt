@@ -20,7 +20,8 @@ enum class IntegrityReason(val code: String) {
 
     /**
      * Reasons that indicate tampering or replay rather than a flaky network. Metadata only: the alarm
-     * for every integrity reason waits for a 1 h run (IntegrityStatus), since CDN skew mimics these too.
+     * for every integrity reason waits until it is re-observed 1 h after it began (IntegrityStatus),
+     * since CDN skew mimics these too.
      */
     val securityClass: Boolean get() = this == SIGNATURE_INVALID || this == ROLLBACK_REFUSED
 }

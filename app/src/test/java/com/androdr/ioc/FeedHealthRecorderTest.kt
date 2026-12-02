@@ -278,7 +278,7 @@ class FeedHealthRecorderTest {
         assertEquals("a repeat keeps the repaired start", 1_000L, tracker.since(critical))
         assertTrue(
             com.androdr.integrity.IntegrityStatus.isSecurityFailure(
-                dao.getAll(), tracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS), now,
+                dao.getAll(), tracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS),
             ),
         )
     }

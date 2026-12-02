@@ -63,7 +63,6 @@ class DeviceAuditor(
             integrityFailure = IntegrityStatus.isSecurityFailure(
                 rows,
                 integrityTracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS),
-                now,
             ),
         )
     } catch (e: CancellationException) {

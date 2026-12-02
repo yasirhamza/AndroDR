@@ -399,14 +399,14 @@ class IntelRefresherTest {
         refresher.refreshAll() // a second manual refresh minutes later
         assertFalse(
             "a mismatch minutes old is the post-publish window",
-            IntegrityStatus.isSecurityFailure(dao.getAll(), tracker.sinceFor(feeds), now),
+            IntegrityStatus.isSecurityFailure(dao.getAll(), tracker.sinceFor(feeds)),
         )
 
         now += 12 * 60 * 60 * 1000L
         refresher.refreshAll()
         assertTrue(
             "a mismatch persisting 12h is a security failure",
-            IntegrityStatus.isSecurityFailure(dao.getAll(), tracker.sinceFor(feeds), now),
+            IntegrityStatus.isSecurityFailure(dao.getAll(), tracker.sinceFor(feeds)),
         )
     }
 }

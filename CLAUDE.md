@@ -124,7 +124,7 @@ with a rollback floor). The two manifests below are used only when their SHA-256
 equals the signed entry. Every failure **fails closed** (no remote rules or
 `ioc-data` from that refresh) and is recorded as a feed_health reason.
 `signature_invalid`, `rollback_refused` and `release_mismatch` raise androdr-114
-only once a run of them has lasted 1 h: the CDN caches each file separately, so
+only once the failure is re-observed at least 1 h after it began: the CDN caches each file separately, so
 for minutes after a legitimate publish a phone can see a new `release.json` with
 the old `.sig`, an older signed index, or a manifest the index does not name.
 `release_unreachable` (including a missing `.sig`) is ordinary staleness. See

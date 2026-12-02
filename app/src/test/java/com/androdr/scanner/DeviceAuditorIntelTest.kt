@@ -85,6 +85,19 @@ class DeviceAuditorIntelTest {
     }
 
     @Test
+    fun `an old failure not re-observed since does not alarm however late the audit`() = runBlocking {
+        val fiveHours = 5 * IntegrityStatus.INTEGRITY_ESCALATE_MS
+        coEvery { dao.getAll() } returns listOf(
+            FeedHealth(
+                FeedHealthRecorder.FEED_SIGMA_RULES, lastAttemptAt = now - fiveHours, lastSuccessAt = 0,
+                lastError = IntegrityReason.SIGNATURE_INVALID.code, consecutiveFailures = 1,
+            ),
+        )
+        since[FeedHealthRecorder.FEED_SIGMA_RULES] = now - fiveHours
+        assertFalse(auditor().collectIntelFields().integrityFailure)
+    }
+
+    @Test
     fun `sustained release mismatch uses the tracker since map`() = runBlocking {
         coEvery { dao.getAll() } returns listOf(
             row(FeedHealthRecorder.FEED_SIGMA_RULES, 1_000L, error = IntegrityReason.RELEASE_MISMATCH.code),
