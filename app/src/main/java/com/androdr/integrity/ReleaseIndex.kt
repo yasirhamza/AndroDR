@@ -4,6 +4,12 @@ import org.json.JSONObject
 
 /** The signed `release.json`: a monotonic [version] and the SHA-256 of each delivered manifest. */
 data class ReleaseIndex(val version: Long, val manifestHashes: Map<String, String>) {
+    /** Whether [body]'s SHA-256 (over its UTF-8 bytes) equals this index's entry for manifest [name]. */
+    fun matches(name: String, body: String): Boolean {
+        val expected = manifestHashes[name] ?: return false
+        return ManifestVerifier.sha256(body).equals(expected, ignoreCase = true)
+    }
+
     companion object {
         private const val FORMAT = 1
         private val TOP_KEYS = setOf("format", "version", "manifests")

@@ -1,6 +1,8 @@
 package com.androdr.integrity
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -61,5 +63,15 @@ class ReleaseIndexTest {
         assertNull(ReleaseIndex.parse("not json".toByteArray()))
         assertNull(ReleaseIndex.parse("[]".toByteArray()))
         assertNull(ReleaseIndex.parse(ByteArray(0)))
+    }
+
+    @Test fun `matches compares the sha256 of the utf8 body with the named entry`() {
+        val body = "abc"
+        val idx = ReleaseIndex(1, mapOf("rules.sha256" to ManifestVerifier.sha256(body), "ioc-data.sha256" to h2))
+        assertTrue(idx.matches("rules.sha256", body))
+        assertTrue(idx.copy(manifestHashes = mapOf("rules.sha256" to ManifestVerifier.sha256(body).uppercase()))
+            .matches("rules.sha256", body))
+        assertFalse(idx.matches("rules.sha256", "abd"))
+        assertFalse("an unknown name never matches", idx.matches("unknown.sha256", body))
     }
 }

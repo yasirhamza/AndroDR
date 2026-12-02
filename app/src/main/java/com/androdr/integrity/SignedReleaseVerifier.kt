@@ -2,9 +2,9 @@ package com.androdr.integrity
 
 import android.util.Log
 import com.androdr.BuildConfig
+import com.androdr.ioc.CappedRemoteText
 import com.androdr.ioc.RemoteText
 import com.androdr.ioc.RulesRepoEndpoint
-import com.androdr.ioc.SafeHttpFetch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,14 +45,6 @@ interface ReleaseGate {
     fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason?
 }
 
-/** Production fetcher for the release files: [SafeHttpFetch] with a 4 KB cap, enforced while reading. */
-object ReleaseRemoteText : RemoteText {
-    internal const val MAX_BYTES = 4096
-    private const val TIMEOUT_MS = 15_000
-    override suspend fun get(url: String): String? =
-        SafeHttpFetch.fetch(url, maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS)
-}
-
 /**
  * Fetches `release.json` + `release.json.sig`, verifies the signature against the baked-in keys,
  * and enforces the rollback floor `max(persisted, buildMin)`.
@@ -69,7 +61,7 @@ class SignedReleaseVerifier(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ReleaseGate {
     @Inject constructor(floorStore: ReleaseFloorStore) : this(
-        ReleaseRemoteText, floorStore, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION, System::currentTimeMillis,
+        CappedRemoteText(MAX_BYTES), floorStore, ReleaseKeys.blobs(), BuildConfig.MIN_RELEASE_VERSION, System::currentTimeMillis,
     )
 
     private val mutex = Mutex()
@@ -89,14 +81,8 @@ class SignedReleaseVerifier(
         outcome
     }
 
-    override fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason? {
-        val expected = index.manifestHashes[name]
-        return if (expected != null && ManifestVerifier.sha256(manifestBody).equals(expected, ignoreCase = true)) {
-            null
-        } else {
-            IntegrityReason.RELEASE_MISMATCH
-        }
-    }
+    override fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason? =
+        if (index.matches(name, manifestBody)) null else IntegrityReason.RELEASE_MISMATCH
 
     /** Raises the persisted floor to [index]'s version. Call only after every covered manifest matched. */
     suspend fun commit(index: ReleaseIndex) = floorStore.raiseTo(index.version)
@@ -106,7 +92,7 @@ class SignedReleaseVerifier(
         val body = fetch(INDEX_FILE) ?: return refused(IntegrityReason.RELEASE_UNREACHABLE)
         val sig = fetch(SIG_FILE) ?: return refused(IntegrityReason.RELEASE_UNREACHABLE)
         val bodyBytes = body.toByteArray(Charsets.UTF_8)
-        if (bodyBytes.size > ReleaseRemoteText.MAX_BYTES || sig.length > ReleaseRemoteText.MAX_BYTES) {
+        if (bodyBytes.size > MAX_BYTES || sig.length > MAX_BYTES) {
             return refused(IntegrityReason.RELEASE_UNREACHABLE)
         }
         if (SshSig.verify(sig, bodyBytes, NAMESPACE, keys) !is SshSig.Result.Valid) {
@@ -132,6 +118,9 @@ class SignedReleaseVerifier(
 
     companion object {
         private const val TAG = "SignedReleaseVerifier"
+
+        /** Cap on `release.json` and `release.json.sig`, enforced while reading and again here. */
+        internal const val MAX_BYTES = 4096
         private const val TTL_MS = 10 * 60 * 1000L
         private const val NAMESPACE = "androdr-intel-release"
         private const val INDEX_FILE = "release.json"

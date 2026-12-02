@@ -27,7 +27,7 @@ object IntegrityModule {
     fun provideIntegrityTracker(dataStore: DataStore<Preferences>): IntegrityTracker =
         DataStoreIntegrityTracker(dataStore)
 
-    /** The feeds see the interface; Task 6's refresher injects the same singleton verifier to commit the floor. */
+    /** The feeds see the interface; IntelRefresher injects the same singleton verifier to commit the floor. */
     @Provides
     @Singleton
     fun provideReleaseGate(verifier: SignedReleaseVerifier): ReleaseGate = verifier

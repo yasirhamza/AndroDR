@@ -25,12 +25,14 @@ fun interface RemoteText {
     suspend fun get(url: String): String?
 }
 
-/** Production fetcher: [SafeHttpFetch] with the 1 MB cap the ioc-data fetchers have always used. */
-object SafeRemoteText : RemoteText {
-    private const val MAX_BYTES = 1_000_000
-    private const val TIMEOUT_MS = 15_000
+/** Production fetcher: [SafeHttpFetch] with a [maxBytes] cap enforced while reading, 15 s timeout. */
+class CappedRemoteText(private val maxBytes: Int) : RemoteText {
     override suspend fun get(url: String): String? =
-        SafeHttpFetch.fetch(url, maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS)
+        SafeHttpFetch.fetch(url, maxBytes = maxBytes, timeoutMs = TIMEOUT_MS)
+
+    private companion object {
+        const val TIMEOUT_MS = 15_000
+    }
 }
 
 /**
@@ -50,7 +52,7 @@ class IocDataManifest(
     private val releaseGate: ReleaseGate,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    @Inject constructor(releaseGate: ReleaseGate) : this(SafeRemoteText, releaseGate)
+    @Inject constructor(releaseGate: ReleaseGate) : this(CappedRemoteText(MAX_FILE_BYTES), releaseGate)
 
     /** The most recent [hashes] evaluation; null until the first one. */
     @Volatile
@@ -156,5 +158,8 @@ class IocDataManifest(
         private const val TAG = "IocDataManifest"
         private const val MANIFEST_NAME = "ioc-data.sha256"
         private const val TTL_MS = 10 * 60 * 1000L
+
+        /** The 1 MB cap the ioc-data fetchers have always used. */
+        private const val MAX_FILE_BYTES = 1_000_000
     }
 }

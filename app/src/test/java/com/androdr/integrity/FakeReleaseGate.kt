@@ -21,12 +21,7 @@ class FakeReleaseGate(
 
     override fun checkManifest(index: ReleaseIndex, name: String, manifestBody: String): IntegrityReason? {
         if (!strict) return null
-        val expected = index.manifestHashes[name]
-        return if (expected != null && ManifestVerifier.sha256(manifestBody).equals(expected, true)) {
-            null
-        } else {
-            IntegrityReason.RELEASE_MISMATCH
-        }
+        return if (index.matches(name, manifestBody)) null else IntegrityReason.RELEASE_MISMATCH
     }
 
     companion object {
