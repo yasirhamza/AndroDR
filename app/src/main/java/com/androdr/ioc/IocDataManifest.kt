@@ -3,6 +3,7 @@ package com.androdr.ioc
 import android.util.Log
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.ManifestVerifier
+import com.androdr.integrity.ReleaseCheck
 import com.androdr.integrity.ReleaseGate
 import com.androdr.integrity.ReleaseIndex
 import com.androdr.integrity.ReleaseOutcome
@@ -47,14 +48,9 @@ class IocDataManifest(
 ) {
     @Inject constructor(releaseGate: ReleaseGate) : this(SafeRemoteText, releaseGate)
 
-    /** Why the most recent [hashes] evaluation refused the default repo; null = it verified. */
+    /** The most recent [hashes] evaluation; null until the first one. */
     @Volatile
-    var lastIntegrity: IntegrityReason? = null
-        private set
-
-    /** The release index the most recent evaluation verified against; null when it did not. */
-    @Volatile
-    var lastVerifiedIndex: ReleaseIndex? = null
+    var lastRelease: ReleaseCheck? = null
         private set
 
     private val mutex = Mutex()
@@ -104,7 +100,11 @@ class IocDataManifest(
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
     private suspend fun hashes(): Map<String, String> = mutex.withLock {
         val index = when (val outcome = releaseGate.current()) {
-            is ReleaseOutcome.Refused -> return@withLock refuse(outcome.reason)
+            is ReleaseOutcome.Refused -> {
+                cached = null
+                cachedIndex = null
+                return@withLock refuse(outcome.reason)
+            }
             is ReleaseOutcome.Verified -> outcome.index
         }
         cached?.let {
@@ -130,14 +130,12 @@ class IocDataManifest(
     }
 
     private fun refuse(reason: IntegrityReason): Map<String, String> {
-        lastIntegrity = reason
-        lastVerifiedIndex = null
+        lastRelease = ReleaseCheck(reason, null)
         return emptyMap()
     }
 
     private fun accept(index: ReleaseIndex, hashes: Map<String, String>): Map<String, String> {
-        lastIntegrity = null
-        lastVerifiedIndex = index
+        lastRelease = ReleaseCheck(null, index)
         return hashes
     }
 

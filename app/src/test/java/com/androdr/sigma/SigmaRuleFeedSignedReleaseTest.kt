@@ -4,6 +4,8 @@ import com.androdr.data.repo.SettingsRepository
 import com.androdr.integrity.FakeReleaseGate
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.ManifestVerifier
+import com.androdr.integrity.ReleaseCheck
+import com.androdr.integrity.ReleaseOutcome
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -63,16 +65,17 @@ class SigmaRuleFeedSignedReleaseTest {
         val gate = matchingGate()
         val f = feed(gate)
         assertEquals(1, f.fetch().size)
-        assertNull(f.lastIntegrity)
-        assertEquals((gate.outcome as com.androdr.integrity.ReleaseOutcome.Verified).index, f.lastVerifiedIndex)
+        assertEquals(
+            ReleaseCheck(null, (gate.outcome as com.androdr.integrity.ReleaseOutcome.Verified).index),
+            f.lastRelease,
+        )
     }
 
     @Test
     fun `refused release loads no default-repo rules`() = runBlocking {
         val f = feed(FakeReleaseGate.refusing(IntegrityReason.SIGNATURE_INVALID))
         assertEquals(0, f.fetch().size)
-        assertEquals(IntegrityReason.SIGNATURE_INVALID, f.lastIntegrity)
-        assertNull(f.lastVerifiedIndex)
+        assertEquals(ReleaseCheck(IntegrityReason.SIGNATURE_INVALID, null), f.lastRelease)
     }
 
     @Test
@@ -83,8 +86,7 @@ class SigmaRuleFeedSignedReleaseTest {
         )
         val f = feed(gate)
         assertEquals(0, f.fetch().size)
-        assertEquals(IntegrityReason.RELEASE_MISMATCH, f.lastIntegrity)
-        assertNull(f.lastVerifiedIndex)
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), f.lastRelease)
     }
 
     @Test
@@ -97,7 +99,7 @@ class SigmaRuleFeedSignedReleaseTest {
         )
         val rules = f.fetch()
         assertEquals(listOf("androdr-902"), rules.map { it.id })
-        assertEquals(IntegrityReason.RELEASE_UNREACHABLE, f.lastIntegrity)
+        assertEquals(IntegrityReason.RELEASE_UNREACHABLE, f.lastRelease?.reason)
     }
 
     @Test
@@ -107,7 +109,19 @@ class SigmaRuleFeedSignedReleaseTest {
         val bodies = mapOf("${base}rules.txt" to rulesTxt, "${base}a.yml" to yaml)
         val f = SigmaRuleFeed(settings, matchingGate()) { url -> bodies[url] }
         assertEquals(0, f.fetch().size)
-        assertEquals(IntegrityReason.RELEASE_UNREACHABLE, f.lastIntegrity)
-        assertNull(f.lastVerifiedIndex)
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null), f.lastRelease)
+    }
+
+    @Test
+    fun `fresh instance has not evaluated yet which differs from success`() {
+        assertNull(feed(matchingGate()).lastRelease)
+    }
+
+    @Test
+    fun `empty rules sha256 matching the signed hash is release_mismatch`() = runBlocking {
+        val gate = FakeReleaseGate(ReleaseOutcome.Verified(FakeReleaseGate.indexFor("", "x")), strict = true)
+        val f = feed(gate, extra = mapOf("${base}rules.sha256" to ""))
+        assertEquals(0, f.fetch().size)
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), f.lastRelease)
     }
 }

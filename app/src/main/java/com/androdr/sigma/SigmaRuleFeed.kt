@@ -4,6 +4,7 @@ import android.util.Log
 import com.androdr.data.repo.SettingsRepository
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.ManifestVerifier
+import com.androdr.integrity.ReleaseCheck
 import com.androdr.integrity.ReleaseGate
 import com.androdr.integrity.ReleaseIndex
 import com.androdr.integrity.ReleaseOutcome
@@ -33,14 +34,9 @@ class SigmaRuleFeed(
         fun get(url: String): String?
     }
 
-    /** Why the most recent [fetch] refused the default repo; null = the default repo verified. */
+    /** The most recent [fetch]'s default-repo evaluation (custom URLs never affect it); null until the first one. */
     @Volatile
-    var lastIntegrity: IntegrityReason? = null
-        private set
-
-    /** The signed release index the most recent [fetch] verified the default repo against; null when it did not. */
-    @Volatile
-    var lastVerifiedIndex: ReleaseIndex? = null
+    var lastRelease: ReleaseCheck? = null
         private set
 
     /**
@@ -65,13 +61,11 @@ class SigmaRuleFeed(
         when (val outcome = releaseGate.current()) {
             is ReleaseOutcome.Refused -> {
                 Log.e(TAG, "Default rules refused: ${outcome.reason.code}")
-                lastIntegrity = outcome.reason
-                lastVerifiedIndex = null
+                lastRelease = ReleaseCheck(outcome.reason, null)
             }
             is ReleaseOutcome.Verified -> {
                 val fetched = fetchFromRepo(DEFAULT_BASE_URL, requireManifest = true, release = outcome.index)
-                lastIntegrity = fetched.integrity
-                lastVerifiedIndex = if (fetched.integrity == null) outcome.index else null
+                lastRelease = ReleaseCheck(fetched.integrity, if (fetched.integrity == null) outcome.index else null)
                 allRules.addAll(fetched.rules)
                 allRejected.addAll(fetched.rejected)
             }
@@ -133,7 +127,11 @@ class SigmaRuleFeed(
             if (expectedHashes.isEmpty() && requireManifest) {
                 Log.e(TAG, "No usable hash manifest (rules.sha256) for $baseUrl — " +
                     "refusing to load unverified rules (fail closed)")
-                return RuleFetch(emptyList(), emptyList(), unreachable)
+                // Under a release this body already matched the signed hash, so empty means a bad publish.
+                return RuleFetch(
+                    emptyList(), emptyList(),
+                    if (release != null) IntegrityReason.RELEASE_MISMATCH else null,
+                )
             }
 
             // Streamed: each body is verified, parsed and released before the next is

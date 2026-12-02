@@ -27,6 +27,12 @@ sealed interface ReleaseOutcome {
     data class Refused(val reason: IntegrityReason) : ReleaseOutcome
 }
 
+/**
+ * One feed's latest default-repo evaluation, published atomically. Success is `ReleaseCheck(null, index)`,
+ * failure `ReleaseCheck(reason, null)`; a feed that has not evaluated yet holds no check at all (null).
+ */
+data class ReleaseCheck(val reason: IntegrityReason?, val index: ReleaseIndex?)
+
 /** What the default-repo fetchers need from the signed release; [SignedReleaseVerifier] is the one implementation. */
 interface ReleaseGate {
     suspend fun current(): ReleaseOutcome

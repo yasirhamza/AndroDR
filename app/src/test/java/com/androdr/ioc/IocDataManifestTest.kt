@@ -3,6 +3,7 @@ package com.androdr.ioc
 import com.androdr.integrity.FakeReleaseGate
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.ManifestVerifier
+import com.androdr.integrity.ReleaseCheck
 import com.androdr.integrity.ReleaseIndex
 import com.androdr.integrity.ReleaseOutcome
 import kotlinx.coroutines.runBlocking
@@ -132,8 +133,7 @@ class IocDataManifestTest {
         val remote = FakeRemote(mapOf(path to "a: 1"))
         val m = IocDataManifest(remote, FakeReleaseGate.refusing(IntegrityReason.ROLLBACK_REFUSED))
         assertNull(m.verified(path))
-        assertEquals(IntegrityReason.ROLLBACK_REFUSED, m.lastIntegrity)
-        assertNull(m.lastVerifiedIndex)
+        assertEquals(ReleaseCheck(IntegrityReason.ROLLBACK_REFUSED, null), m.lastRelease)
         assertEquals(0, remote.calls.size)
     }
 
@@ -143,8 +143,7 @@ class IocDataManifestTest {
         val index = FakeReleaseGate.indexFor("x", "not the served manifest")
         val m = IocDataManifest(remote, FakeReleaseGate(ReleaseOutcome.Verified(index), strict = true))
         assertNull(m.verified(path))
-        assertEquals(IntegrityReason.RELEASE_MISMATCH, m.lastIntegrity)
-        assertNull(m.lastVerifiedIndex)
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.lastRelease)
     }
 
     @Test
@@ -153,8 +152,7 @@ class IocDataManifestTest {
         val index = FakeReleaseGate.indexFor("x", FakeRemote.manifestFor(mapOf(path to "a: 1")))
         val m = IocDataManifest(remote, FakeReleaseGate(ReleaseOutcome.Verified(index), strict = true))
         assertEquals("a: 1", m.verified(path))
-        assertNull(m.lastIntegrity)
-        assertEquals(index, m.lastVerifiedIndex)
+        assertEquals(ReleaseCheck(null, index), m.lastRelease)
     }
 
     @Test
@@ -170,6 +168,31 @@ class IocDataManifestTest {
         assertEquals(2, remote.calls.count { it.endsWith("ioc-data.sha256") })
         gate.outcome = ReleaseOutcome.Refused(IntegrityReason.RELEASE_UNREACHABLE)
         assertNull(m.verified(path))
-        assertEquals(IntegrityReason.RELEASE_UNREACHABLE, m.lastIntegrity)
+        assertEquals(IntegrityReason.RELEASE_UNREACHABLE, m.lastRelease?.reason)
+        // A refusal invalidates the cache: the same index verified again must refetch the manifest.
+        gate.outcome = ReleaseOutcome.Verified(ReleaseIndex(2, FakeReleaseGate.DEFAULT_INDEX.manifestHashes))
+        assertEquals("a: 1", m.verified(path))
+        assertEquals(3, remote.calls.count { it.endsWith("ioc-data.sha256") })
+    }
+
+    @Test
+    fun `fresh instance has not evaluated yet which differs from success`() {
+        assertNull(IocDataManifest(FakeRemote(emptyMap()), FakeReleaseGate()).lastRelease)
+    }
+
+    @Test
+    fun `manifest body null under a verified release is release_unreachable`() = runBlocking {
+        val m = IocDataManifest(FakeRemote(mapOf(path to "a: 1"), manifestBody = null), FakeReleaseGate())
+        assertNull(m.verified(path))
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null), m.lastRelease)
+    }
+
+    @Test
+    fun `empty manifest matching the signed hash is release_mismatch`() = runBlocking {
+        val remote = FakeRemote(mapOf(path to "a: 1"), manifestBody = "")
+        val gate = FakeReleaseGate(ReleaseOutcome.Verified(FakeReleaseGate.indexFor("x", "")), strict = true)
+        val m = IocDataManifest(remote, gate)
+        assertNull(m.verified(path))
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.lastRelease)
     }
 }
