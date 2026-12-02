@@ -166,7 +166,10 @@ class IntelRefresher @Inject constructor(
             FeedHealthRecorder.FEED_PUBLIC_REPO_IOC,
             succeeded = { it.first.written > 0 },
             integrityFailure = { it.second.reason },
-        ) { publicRepoIocFeed.update() to iocDataManifest.releaseCheck() }
+        ) {
+            // releaseCheck() is a cache-aware re-evaluation of the check update() just used, not a read of it.
+            publicRepoIocFeed.update() to iocDataManifest.releaseCheck()
+        }
         val written = outcome?.first?.written ?: 0
         if (written > 0) {
             Log.i(TAG, "Public repo IOC feed: $written entries loaded")

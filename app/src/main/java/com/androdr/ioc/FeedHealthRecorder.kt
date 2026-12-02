@@ -4,6 +4,7 @@ import android.util.Log
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
 import com.androdr.integrity.IntegrityReason
+import com.androdr.integrity.MismatchTracker
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,9 +30,13 @@ import javax.inject.Singleton
  * streak is race-free without a transaction.
  */
 @Singleton
-class FeedHealthRecorder @Inject constructor(
+class FeedHealthRecorder(
     private val feedHealthDao: FeedHealthDao,
+    private val mismatchTracker: MismatchTracker,
+    private val clock: () -> Long,
 ) {
+    @Inject constructor(feedHealthDao: FeedHealthDao, mismatchTracker: MismatchTracker) :
+        this(feedHealthDao, mismatchTracker, System::currentTimeMillis)
 
     /**
      * Run [block] and record health for [feedId]. [succeeded] maps the block's
@@ -71,14 +76,6 @@ class FeedHealthRecorder @Inject constructor(
         return result
     }
 
-    /**
-     * Records a signed-release refusal for [feedId] as one failure: `lastError` is the
-     * reason's fixed [IntegrityReason.code] (never exception text, #236) and the streak
-     * increments. Never throws.
-     */
-    suspend fun recordIntegrityFailure(feedId: String, reason: IntegrityReason) =
-        recordFailureSafe(feedId, nowMs(), reason.code)
-
     /** Convenience for count-returning feeds: success iff count > 0. */
     suspend fun recordCount(feedId: String, block: suspend () -> Int): Int =
         record(feedId, succeeded = { it > 0 }, block = block) ?: 0
@@ -91,29 +88,54 @@ class FeedHealthRecorder @Inject constructor(
             )
         } catch (e: Exception) {
             Log.w(TAG, "feed_health upsert failed for $feedId (success): ${e.message}")
+            return
         }
+        trackMismatch(feedId, error = null, priorError = null, now = now)
     }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun recordFailureSafe(feedId: String, now: Long, error: String) {
         Log.w(TAG, "Feed $feedId refresh failed: $error")
-        try {
-            val prior = feedHealthDao.get(feedId)
-            feedHealthDao.upsert(
-                FeedHealth(
-                    feedId = feedId,
-                    lastAttemptAt = now,
-                    lastSuccessAt = prior?.lastSuccessAt ?: 0L,
-                    lastError = error,
-                    consecutiveFailures = (prior?.consecutiveFailures ?: 0) + 1,
-                ),
-            )
+        val prior = try {
+            feedHealthDao.get(feedId).also { prior ->
+                feedHealthDao.upsert(
+                    FeedHealth(
+                        feedId = feedId,
+                        lastAttemptAt = now,
+                        lastSuccessAt = prior?.lastSuccessAt ?: 0L,
+                        lastError = error,
+                        consecutiveFailures = (prior?.consecutiveFailures ?: 0) + 1,
+                    ),
+                )
+            }
         } catch (e: Exception) {
             Log.w(TAG, "feed_health upsert failed for $feedId (failure): ${e.message}")
+            return
+        }
+        trackMismatch(feedId, error = error, priorError = prior?.lastError, now = now)
+    }
+
+    /**
+     * Keeps the critical feeds' mismatch start in step with the row just written: a
+     * release_mismatch that follows anything else starts the clock, a repeat keeps it, and
+     * every other outcome clears it. Runs only after the row write succeeded. Never throws.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun trackMismatch(feedId: String, error: String?, priorError: String?, now: Long) {
+        if (feedId !in CRITICAL_FEEDS) return
+        val mismatch = IntegrityReason.RELEASE_MISMATCH.code
+        try {
+            when {
+                error != mismatch -> mismatchTracker.setSince(feedId, null)
+                priorError != mismatch -> mismatchTracker.setSince(feedId, now)
+                // A repeat mismatch keeps the original start.
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "mismatch tracker update failed for $feedId: ${e.message}")
         }
     }
 
-    private fun nowMs(): Long = System.currentTimeMillis()
+    private fun nowMs(): Long = clock()
 
     companion object {
         private const val TAG = "FeedHealthRecorder"
