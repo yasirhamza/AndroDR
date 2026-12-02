@@ -64,6 +64,7 @@ Filters compose as intersection. `--only` overrides all other filters.
 | `journalist` | Journalist/activist threat model | 2, 3, 4 |
 | `banking` | Banking trojan landscape | 1 |
 | `stalkerware` | Commercial stalkerware | 2 |
+| `intel_integrity` | Signed intel releases refused (#238) | 6 |
 | `full` | All scenarios | all |
 
 ## Test Tracks
@@ -74,8 +75,39 @@ Filters compose as intersection. `--only` overrides all other filters.
 | 2 | MalwareBazaar | Stalkerware |
 | 3 | Synthetic fixtures | Mercenary spyware simulation |
 | 4 | Device state | CVE vulnerability detection |
+| 5 | Nothing | Benign baseline |
+| 6 | Local rules server | Signed intel releases: unsigned, tampered, rolled back, mismatched |
 
 Track 3 and 4 run without MalwareBazaar credentials.
+
+## Signed intel releases (track 6)
+
+Each `intel_release` scenario serves a rules-repo tree from this host and checks that the
+debug build refuses it, fail-closed, with the right `feed_health` reason, and raises
+androdr-114 only for the security-class reasons:
+
+| Scenario | Served | Reason | androdr-114 |
+|---|---|---|---|
+| `intel_release_unsigned` | `release.json.sig` missing | `release_unreachable` | no |
+| `intel_release_tampered` | one byte of `release.json` changed | `signature_invalid` | yes |
+| `intel_release_rollback` | first signed release (ed930cc), below the build floor | `rollback_refused` | yes |
+| `intel_release_mismatch` | `rules.sha256` differs from the signed hash | `release_mismatch` | no (first hour) |
+
+`intel-release.py` builds each tree from the pinned submodule (`git submodule update --init`;
+only the rollback release is a committed fixture, `fixtures/intel/rollback/`). Nothing is
+signed. `run.sh` points the debug build at `http://127.0.0.1:18765/` with
+`adb reverse` and the debug-only property `debug.androdr.rules_base_url` (release builds have
+no such override), loads the pinned release first, then the variant, then scans. The
+assertions run on the report plus the refresh's status lines (remote rule count, critical
+feeds' `feed_health` reason).
+
+Regression mode only (`--load`/`--guided` skip them), run last, since each one force-stops
+the app (the DNS VPN stops) and leaves it without remote rules until its next refresh:
+```bash
+./test-adversary/run.sh --no-pause --profile intel_integrity emulator-5554
+```
+If interrupted: `adb shell setprop debug.androdr.rules_base_url "''"` and
+`adb reverse --remove tcp:18765`.
 
 ## Cleanup
 

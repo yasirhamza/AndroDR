@@ -14,6 +14,7 @@
                 <action android:name="com.androdr.ACTION_SCAN" />
                 <action android:name="com.androdr.ACTION_UPDATE" />
                 <action android:name="com.androdr.ACTION_SEED_CERT" />
+                <action android:name="com.androdr.ACTION_REFRESH_INTEL" />
             </intent-filter>
         </receiver>
     </application>

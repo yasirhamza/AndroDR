@@ -71,5 +71,10 @@ PY
     fi
 fi
 
+# ── Signed-release scenarios: point the debug build back at the real rules repo ──
+# (run.sh's intel_reset; harmless when no intel_release scenario ran.)
+$ADB shell setprop debug.androdr.rules_base_url "''" 2>/dev/null || true
+$ADB reverse --remove tcp:18765 2>/dev/null || true
+
 echo ""
 echo "Cleanup complete. Removed $count packages."

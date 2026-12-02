@@ -83,6 +83,10 @@ jobs:
               - 'app/schemas/**'
               - 'app/src/main/java/com/androdr/ioc/IocSanitizer.kt'
               - 'app/src/main/java/com/androdr/ioc/IndicatorResolver.kt'
+              # Inputs of test-adversary/test_intel_release.py (signed-release scenarios, #238):
+              # the reason codes and androdr-114's title its .patterns files assert.
+              - 'app/src/main/java/com/androdr/integrity/SignedReleaseVerifier.kt'
+              - 'app/src/main/res/raw/sigma_androdr_114_intel_integrity.yml'
               # scripts/test_privacy_policy_text.py: a policy-only change must run the check
               # that the policy still states the privacy scan's retention.
               - 'docs/PRIVACY_POLICY.md'

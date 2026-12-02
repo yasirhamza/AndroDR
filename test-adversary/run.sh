@@ -36,6 +36,19 @@ MANIFEST="$SCRIPT_DIR/manifest.yml"
 EXPECTED_DIR="$SCRIPT_DIR/fixtures/expected"
 FIXTURE_DIR="$SCRIPT_DIR/fixtures/mercenary"
 
+# Signed-release scenarios (source: intel_release, #238). The debug build fetches the default rules
+# repo from INTEL_PROP's URL instead of GitHub (app/src/debug RulesRepoOverride, loopback only), and
+# adb reverse carries that port to a server on this host. RULES_ROOT is the pinned submodule: its
+# signed release is the one the debug build was built against.
+INTEL_PORT=18765
+INTEL_PROP="debug.androdr.rules_base_url"
+INTEL_ACTION="com.androdr.ACTION_REFRESH_INTEL"
+INTEL_FILE="androdr_last_intel.txt"
+INTEL_REFRESH_TIMEOUT=240
+RULES_ROOT="$SCRIPT_DIR/../third-party/android-sigma-rules"
+INTEL_SERVER_PID=""
+INTEL_USED=false
+
 # Resolve adb from ANDROID_HOME if not on PATH
 if command -v adb &>/dev/null; then
     ADB="adb -s $SERIAL"
@@ -92,6 +105,10 @@ cleanup() {
             $ADB $cmd </dev/null 2>/dev/null || true
         done < <(get_cleanup_cmds "$scenario_id")
     done
+    # Point the debug build back at the real rules repo.
+    if $INTEL_USED; then
+        intel_reset
+    fi
     # Restore network inside emulator
     if ! ${SKIP_ISOLATION:-true}; then
         $ADB shell svc wifi enable 2>/dev/null || true
@@ -301,6 +318,89 @@ seed_cert_hash() {
     return 1
 }
 
+# ── Signed-release scenarios (intel_release) ─────────────────────────────────
+
+intel_stop_server() {
+    if [ -n "$INTEL_SERVER_PID" ]; then
+        kill "$INTEL_SERVER_PID" 2>/dev/null || true
+        wait "$INTEL_SERVER_PID" 2>/dev/null || true
+        INTEL_SERVER_PID=""
+    fi
+}
+
+# Serves directory $1 on 127.0.0.1:$INTEL_PORT, replacing any previous tree.
+intel_serve() {
+    local dir="$1" waited=0
+    intel_stop_server
+    python3 -m http.server "$INTEL_PORT" --bind 127.0.0.1 --directory "$dir" >/dev/null 2>&1 &
+    INTEL_SERVER_PID=$!
+    while [ $waited -lt 10 ]; do
+        # Every variant's tree has release.json (the unsigned one lacks only the .sig).
+        curl -fs -o /dev/null "http://127.0.0.1:$INTEL_PORT/release.json" && return 0
+        sleep 1; waited=$((waited + 1))
+    done
+    echo "  local rules server did not start on port $INTEL_PORT"
+    return 1
+}
+
+# Points the debug build back at the real rules repo. Its loaded intel stays as the last scenario
+# left it (no remote rules) until its next refresh: run signed-release scenarios last.
+intel_reset() {
+    intel_stop_server
+    # '' : the device shell's empty string (adb joins its arguments into one command line).
+    $ADB shell setprop "$INTEL_PROP" "''" </dev/null 2>/dev/null || true
+    $ADB reverse --remove "tcp:$INTEL_PORT" </dev/null 2>/dev/null || true
+}
+
+# One IntelRefresher run in a fresh app process (the release verifier and ioc-data manifest cache a
+# verified release for 10 minutes, so the previous tree must not survive), with its status copied
+# to $1. The receiver writes the status file last, so its presence means the refresh finished.
+intel_refresh() {
+    local out="$1" remote="/sdcard/Android/data/com.androdr.debug/files/$INTEL_FILE" waited=0
+    $ADB shell rm -f "$remote" </dev/null 2>/dev/null || true
+    $ADB shell am force-stop com.androdr.debug </dev/null 2>/dev/null || true
+    # 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES: a force-stopped app gets no broadcast without it.
+    $ADB shell am broadcast -f 0x20 -a "$INTEL_ACTION" -n com.androdr.debug/com.androdr.debug.ScanBroadcastReceiver </dev/null >/dev/null 2>&1
+    while [ $waited -lt $INTEL_REFRESH_TIMEOUT ]; do
+        if $ADB shell "[ -f $remote ]" </dev/null 2>/dev/null; then
+            $ADB pull "$remote" "$out" </dev/null >/dev/null 2>&1 && return 0
+        fi
+        sleep 3; waited=$((waited + 3))
+    done
+    echo "  no intel refresh status within ${INTEL_REFRESH_TIMEOUT}s (is this debug build older than $INTEL_ACTION?)"
+    return 1
+}
+
+# Loads the pinned release first (so the critical feeds have a fresh success, as on a phone that
+# is up to date: otherwise androdr-114 fires on staleness alone and a "no finding" assertion means
+# nothing), then the scenario's release. Leaves the app running with the scenario's refresh done and
+# its status in $WORKDIR/intel-<id>.txt. Returns non-zero, with the reason on stdout, on any setup failure.
+intel_release_setup() {
+    local id="$1" variant="$2" base="$WORKDIR/intel-tree-baseline" tree="$WORKDIR/intel-tree-$id"
+    if [ ! -f "$RULES_ROOT/release.json" ]; then
+        echo "  $RULES_ROOT has no release.json: run git submodule update --init"
+        return 1
+    fi
+    python3 "$SCRIPT_DIR/intel-release.py" baseline "$RULES_ROOT" "$base" || return 1
+    python3 "$SCRIPT_DIR/intel-release.py" "$variant" "$RULES_ROOT" "$tree" || return 1
+    INTEL_USED=true
+    $ADB reverse "tcp:$INTEL_PORT" "tcp:$INTEL_PORT" </dev/null >/dev/null 2>&1 || { echo "  adb reverse failed"; return 1; }
+    $ADB shell setprop "$INTEL_PROP" "http://127.0.0.1:$INTEL_PORT/" </dev/null || { echo "  setprop $INTEL_PROP failed"; return 1; }
+    intel_serve "$base" || return 1
+    echo "  Loading the pinned release (baseline)..."
+    intel_refresh "$WORKDIR/intel-baseline-$id.txt" || return 1
+    if ! grep -qx "feed_health sigma_rules: last_error=none" "$WORKDIR/intel-baseline-$id.txt" \
+        || ! grep -qx "feed_health public_repo_ioc: last_error=none" "$WORKDIR/intel-baseline-$id.txt" \
+        || grep -qx "intel refresh: sigma_remote_rules=0" "$WORKDIR/intel-baseline-$id.txt"; then
+        echo "  the pinned release did not load from the local server:"
+        sed 's/^/    /' "$WORKDIR/intel-baseline-$id.txt"
+        return 1
+    fi
+    intel_serve "$tree" || return 1
+    echo "  Serving the $variant release..."
+    intel_refresh "$WORKDIR/intel-$id.txt" || return 1
+}
+
 # ── Per-scenario execution ────────────────────────────────────────────────────
 
 run_scenario() {
@@ -372,6 +472,9 @@ run_scenario() {
         adb_inject)
             # No APK to install
             ;;
+        intel_release)
+            # Nothing installed: a release served from this host (intel_release_setup, below).
+            ;;
         baseline)
             # Nothing installed, nothing injected — the device as-is. Asserts what
             # the report says when there is no threat, which every other scenario
@@ -436,6 +539,17 @@ run_scenario() {
         fi
     fi
 
+    # Step 5b: SERVE A SIGNED-RELEASE VARIANT (intel_release scenarios only).
+    if [ "$source" = "intel_release" ]; then
+        echo "  Setting up release variant '$(get_field "$id" "release")'..."
+        if ! intel_release_setup "$id" "$(get_field "$id" "release")"; then
+            echo "  FAIL — setup: the release variant could not be served and loaded"
+            RESULTS[$id]="FAIL"
+            intel_reset
+            return
+        fi
+    fi
+
     # Step 6: TRIGGER SCAN
     echo "  Triggering scan..."
     # Delete the previous report first; otherwise the poll loop below sees a
@@ -455,6 +569,10 @@ run_scenario() {
     # Step 6: PULL REPORT
     local report="$WORKDIR/androdr-${id}.txt"
     $ADB pull /sdcard/Android/data/com.androdr.debug/files/androdr_last_report.txt "$report" 2>/dev/null || true
+    # The report shows neither feed health nor the remote rule count: assert on the refresh's status too.
+    if [ "$source" = "intel_release" ] && [ -f "$report" ]; then
+        { echo ""; echo "== INTEL REFRESH STATUS (debug harness) =="; cat "$WORKDIR/intel-$id.txt"; } >> "$report"
+    fi
 
     # Step 7: NETWORK RESTORE
     if ! $SKIP_ISOLATION; then
@@ -494,6 +612,9 @@ run_scenario() {
     fi
 
     # Step 11: CLEANUP
+    if [ "$source" = "intel_release" ]; then
+        intel_reset
+    fi
     if [ "$source" = "adb_inject" ]; then
         while IFS= read -r cmd; do
             [ -z "$cmd" ] && continue
@@ -553,6 +674,9 @@ if [ "$MODE" = "load" ] || [ "$MODE" = "guided" ]; then
                 [ -f "$apk_path" ] || { echo "  FAIL $scenario_id — fixture not found: $apk_path"; continue; }
                 ;;
             adb_inject) ;;
+            intel_release)
+                echo "  SKIP $scenario_id — signed-release scenarios run one at a time: use regression mode (--only $scenario_id)"
+                continue ;;
             *) continue ;;
         esac
 

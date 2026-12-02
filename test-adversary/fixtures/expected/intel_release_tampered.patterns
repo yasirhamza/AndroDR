@@ -1,0 +1,11 @@
+# Signed-release scenario (#238): one byte of release.json changed after signing
+# (intel-release.py "tampered": the version's last digit), with the original signature.
+#
+# Fail closed: no remote rules and no remote ioc-data from this refresh.
+SUMMARY:
+== INTEL REFRESH STATUS (debug harness) ==
+intel refresh: sigma_remote_rules=0
+feed_health sigma_rules: last_error=signature_invalid
+feed_health public_repo_ioc: last_error=signature_invalid
+# Security class: androdr-114 fires on the first occurrence.
+~\[!!\] .*Threat intelligence could not be verified

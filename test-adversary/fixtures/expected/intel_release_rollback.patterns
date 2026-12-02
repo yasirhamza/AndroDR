@@ -1,0 +1,11 @@
+# Signed-release scenario (#238): the rules repo's first signed release (ed930cc, version
+# 1796223551), served with its genuine signature, below the build floor (intel-release.py "rollback").
+#
+# Fail closed: no remote rules and no remote ioc-data from this refresh.
+SUMMARY:
+== INTEL REFRESH STATUS (debug harness) ==
+intel refresh: sigma_remote_rules=0
+feed_health sigma_rules: last_error=rollback_refused
+feed_health public_repo_ioc: last_error=rollback_refused
+# Security class: androdr-114 fires on the first occurrence.
+~\[!!\] .*Threat intelligence could not be verified

@@ -1,0 +1,12 @@
+# Signed-release scenario (#238): the pinned, validly signed release.json, but a rules.sha256 whose
+# hash differs from the one it names (intel-release.py "mismatch"; ioc-data.sha256 untouched).
+#
+# The rules fail closed; the ioc-data, which does match the signed release, still loads.
+SUMMARY:
+== INTEL REFRESH STATUS (debug harness) ==
+intel refresh: sigma_remote_rules=0
+feed_health sigma_rules: last_error=release_mismatch
+feed_health public_repo_ioc: last_error=none
+# A mismatch is normal for minutes after every real publish, so it escalates only once a run has
+# lasted 1 h (IntegrityStatus.MISMATCH_ESCALATE_MS): on the first occurrence androdr-114 must not fire.
+!~\[!!\] .*Threat intelligence could not be verified
