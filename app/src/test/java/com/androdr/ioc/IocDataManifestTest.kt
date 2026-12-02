@@ -195,4 +195,29 @@ class IocDataManifestTest {
         assertNull(m.verified(path))
         assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.lastRelease)
     }
+
+    @Test
+    fun `releaseCheck returns the evaluation it ran`() = runBlocking {
+        val remote = FakeRemote(mapOf(path to "a: 1"))
+        val index = FakeReleaseGate.indexFor("x", FakeRemote.manifestFor(mapOf(path to "a: 1")))
+        val gate = FakeReleaseGate(ReleaseOutcome.Verified(index), strict = true)
+        val m = IocDataManifest(remote, gate)
+        assertEquals(ReleaseCheck(null, index), m.releaseCheck())
+
+        gate.outcome = ReleaseOutcome.Refused(IntegrityReason.SIGNATURE_INVALID)
+        assertEquals(ReleaseCheck(IntegrityReason.SIGNATURE_INVALID, null), m.releaseCheck())
+
+        remote.setManifest("tampered")
+        gate.outcome = ReleaseOutcome.Verified(index)
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.releaseCheck())
+    }
+
+    @Test
+    fun `releaseCheck reuses the cached manifest of the same release`() = runBlocking {
+        val remote = FakeRemote(mapOf(path to "a: 1"))
+        val m = IocDataManifest(remote, FakeReleaseGate())
+        assertEquals("a: 1", m.verified(path))
+        assertEquals(ReleaseCheck(null, FakeReleaseGate.DEFAULT_INDEX), m.releaseCheck())
+        assertEquals(1, remote.calls.count { it.endsWith("ioc-data.sha256") })
+    }
 }

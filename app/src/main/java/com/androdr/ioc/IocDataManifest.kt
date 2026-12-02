@@ -58,6 +58,12 @@ class IocDataManifest(
     private var cachedIndex: ReleaseIndex? = null
     private var cachedAt = 0L
 
+    /**
+     * Evaluates the release and manifest now (cache-aware, like [verified]) and returns that
+     * evaluation's own [ReleaseCheck], which a concurrent evaluation cannot overwrite.
+     */
+    suspend fun releaseCheck(): ReleaseCheck = evaluate().second
+
     /** [path] is repo-relative, e.g. `ioc-data/c2-domains.yml`. Null = unusable, keep last good data. */
     suspend fun verified(path: String, maxChars: Int = Int.MAX_VALUE): String? {
         val expected = expectedHash(path) ?: return null
@@ -97,8 +103,10 @@ class IocDataManifest(
         null
     }
 
+    private suspend fun hashes(): Map<String, String> = evaluate().first
+
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
-    private suspend fun hashes(): Map<String, String> = mutex.withLock {
+    private suspend fun evaluate(): Pair<Map<String, String>, ReleaseCheck> = mutex.withLock {
         val index = when (val outcome = releaseGate.current()) {
             is ReleaseOutcome.Refused -> {
                 cached = null
@@ -129,14 +137,15 @@ class IocDataManifest(
         accept(index, parsed)
     }
 
-    private fun refuse(reason: IntegrityReason): Map<String, String> {
-        lastRelease = ReleaseCheck(reason, null)
-        return emptyMap()
-    }
+    private fun refuse(reason: IntegrityReason): Pair<Map<String, String>, ReleaseCheck> =
+        publish(emptyMap(), ReleaseCheck(reason, null))
 
-    private fun accept(index: ReleaseIndex, hashes: Map<String, String>): Map<String, String> {
-        lastRelease = ReleaseCheck(null, index)
-        return hashes
+    private fun accept(index: ReleaseIndex, hashes: Map<String, String>): Pair<Map<String, String>, ReleaseCheck> =
+        publish(hashes, ReleaseCheck(null, index))
+
+    private fun publish(hashes: Map<String, String>, check: ReleaseCheck): Pair<Map<String, String>, ReleaseCheck> {
+        lastRelease = check
+        return hashes to check
     }
 
     companion object {

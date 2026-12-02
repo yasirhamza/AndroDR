@@ -2,8 +2,11 @@ package com.androdr.ioc
 
 import android.util.Log
 import com.androdr.data.repo.CveRepository
+import com.androdr.integrity.ReleaseCheck
+import com.androdr.integrity.SignedReleaseVerifier
 import com.androdr.sigma.SigmaRuleEngine
 import com.androdr.sigma.SigmaRuleFeed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -39,7 +42,9 @@ class IntelRefresher @Inject constructor(
     private val sigmaRuleFeed: SigmaRuleFeed,
     private val sigmaRuleEngine: SigmaRuleEngine,
     private val cveRepository: CveRepository,
-    private val feedHealthRecorder: FeedHealthRecorder
+    private val feedHealthRecorder: FeedHealthRecorder,
+    private val iocDataManifest: IocDataManifest,
+    private val releaseVerifier: SignedReleaseVerifier,
 ) {
 
     private val refreshMutex = Mutex()
@@ -107,8 +112,9 @@ class IntelRefresher @Inject constructor(
         // Each feed runs in a fixed order with real network + DB side effects, so
         // they're sequenced as explicit statements (not inline RefreshReport args,
         // whose evaluation order would silently follow field order).
+        var iocRelease: ReleaseCheck? = null
         val (indicators, knownApps) = try {
-            runBulkUpdaters().also { refreshPublicRepoIoc() }
+            runBulkUpdaters().also { iocRelease = refreshPublicRepoIoc() }
         } finally {
             // One rebuild covering the bulk feeds and the rules-repo rows (written or evicted), whatever
             // either step returned or whether the coroutine was cancelled — a partial write must still become visible.
@@ -121,7 +127,8 @@ class IntelRefresher @Inject constructor(
         }
         val oemPrefixes = refreshOemPrefixes()
         val brandRegistry = refreshBrandRegistry()
-        val sigmaRemoteRules = refreshSigmaRules()
+        val (sigmaRemoteRules, rulesRelease) = refreshSigmaRules()
+        commitReleaseFloor(rulesRelease, iocRelease)
         val cveReachable = refreshCveDatabase()
         val trackerRegistryCount = refreshTrackerRegistry()
         lastRefreshAt = System.currentTimeMillis()
@@ -149,15 +156,23 @@ class IntelRefresher @Inject constructor(
         indicators.await() to knownApps.await()
     }
 
-    private suspend fun refreshPublicRepoIoc() {
-        val result = feedHealthRecorder.record(
+    /**
+     * Returns the ioc-data release check made right after this refresh's update — never the
+     * manifest's shared lastRelease, which a concurrent bootstrap fetch may have written. Null
+     * when the step threw, i.e. the release was not evaluated this refresh.
+     */
+    private suspend fun refreshPublicRepoIoc(): ReleaseCheck? {
+        val outcome = feedHealthRecorder.record(
             FeedHealthRecorder.FEED_PUBLIC_REPO_IOC,
-            succeeded = { it.written > 0 },
-        ) { publicRepoIocFeed.update() }
-        if ((result?.written ?: 0) > 0) {
-            Log.i(TAG, "Public repo IOC feed: ${result?.written} entries loaded")
+            succeeded = { it.first.written > 0 },
+            integrityFailure = { it.second.reason },
+        ) { publicRepoIocFeed.update() to iocDataManifest.releaseCheck() }
+        val written = outcome?.first?.written ?: 0
+        if (written > 0) {
+            Log.i(TAG, "Public repo IOC feed: $written entries loaded")
             knownAppResolver.refreshCache()
         }
+        return outcome?.second
     }
 
     private suspend fun refreshOemPrefixes(): Int {
@@ -178,16 +193,41 @@ class IntelRefresher @Inject constructor(
         }
     }
 
-    private suspend fun refreshSigmaRules(): Int {
-        val remoteRules = feedHealthRecorder.record(
+    /**
+     * Returns the remote rule count and this fetch's own release check (null when the fetch
+     * threw). An empty fetch — e.g. a mid-publish release_mismatch — leaves the engine's
+     * previously loaded remote rules in place.
+     */
+    private suspend fun refreshSigmaRules(): Pair<Int, ReleaseCheck?> {
+        val fetched = feedHealthRecorder.record(
             FeedHealthRecorder.FEED_SIGMA_RULES,
-            succeeded = { it.isNotEmpty() },
-        ) { sigmaRuleFeed.fetch() }
-        if (remoteRules != null && remoteRules.isNotEmpty()) {
+            succeeded = { it.first.isNotEmpty() },
+            integrityFailure = { it.second.reason },
+        ) { sigmaRuleFeed.fetchWithRelease() }
+        val remoteRules = fetched?.first.orEmpty()
+        if (remoteRules.isNotEmpty()) {
             sigmaRuleEngine.setRemoteRules(remoteRules, sigmaRuleFeed.lastRejected)
             Log.i(TAG, "SIGMA rules refreshed: ${remoteRules.size} remote rules loaded")
         }
-        return remoteRules?.size ?: 0
+        return remoteRules.size to fetched?.second
+    }
+
+    /**
+     * Raises the rollback floor only when BOTH remote feeds verified, in this refresh, against
+     * the same signed release: a floor raised on half a release could refuse the other half.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun commitReleaseFloor(rules: ReleaseCheck?, ioc: ReleaseCheck?) {
+        val index = rules?.index ?: return
+        if (rules.reason != null || ioc == null || ioc.reason != null || ioc.index != index) return
+        try {
+            releaseVerifier.commit(index)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            // Fault-tolerant like every other step: a failed floor write must not skip the later refreshes.
+            Log.e(TAG, "release floor commit failed", e)
+        }
     }
 
     private suspend fun refreshTrackerRegistry(): Int {

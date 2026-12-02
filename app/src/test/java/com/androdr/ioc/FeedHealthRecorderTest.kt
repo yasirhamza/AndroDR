@@ -2,6 +2,7 @@ package com.androdr.ioc
 
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
+import com.androdr.integrity.IntegrityReason
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -144,5 +145,50 @@ class FeedHealthRecorderTest {
         val twoDaysAgo = now - 2L * 24 * 60 * 60 * 1000
         assertTrue(FeedHealthRecorder.isStale(FeedHealthRecorder.FEED_SIGMA_RULES, twoDaysAgo, 0, now))
         assertTrue(!FeedHealthRecorder.isStale(FeedHealthRecorder.FEED_INDICATORS, twoDaysAgo, 0, now))
+    }
+
+    @Test
+    fun `an integrity reason replaces the generic failure in a single write`() = runTest {
+        val prior = FeedHealth("f", lastAttemptAt = 7, lastSuccessAt = 7, lastError = null, consecutiveFailures = 1)
+        val (dao, cap) = daoWithPrior(prior)
+        val recorder = FeedHealthRecorder(dao)
+
+        val result = recorder.record(
+            "f",
+            succeeded = { it.isNotEmpty() },
+            integrityFailure = { IntegrityReason.RELEASE_MISMATCH },
+        ) { emptyList<Int>() }
+
+        assertEquals(emptyList<Int>(), result)
+        coVerify(exactly = 1) { dao.upsert(any()) }
+        assertEquals("release_mismatch", cap.captured.lastError)
+        assertEquals(2, cap.captured.consecutiveFailures)
+        assertEquals("prior success preserved", 7L, cap.captured.lastSuccessAt)
+    }
+
+    @Test
+    fun `an integrity reason overrides an otherwise successful result`() = runTest {
+        val (dao, cap) = daoWithPrior(null)
+        val recorder = FeedHealthRecorder(dao)
+
+        recorder.record("f", succeeded = { true }, integrityFailure = { IntegrityReason.SIGNATURE_INVALID }) { 3 }
+
+        coVerify(exactly = 1) { dao.upsert(any()) }
+        assertEquals("signature_invalid", cap.captured.lastError)
+        assertEquals(0L, cap.captured.lastSuccessAt)
+    }
+
+    @Test
+    fun `recordIntegrityFailure writes the stable code and increments the streak`() = runTest {
+        val prior = FeedHealth(
+            "f", lastAttemptAt = 9, lastSuccessAt = 9, lastError = "empty result", consecutiveFailures = 4,
+        )
+        val (dao, cap) = daoWithPrior(prior)
+
+        FeedHealthRecorder(dao).recordIntegrityFailure("f", IntegrityReason.ROLLBACK_REFUSED)
+
+        assertEquals("rollback_refused", cap.captured.lastError)
+        assertEquals(5, cap.captured.consecutiveFailures)
+        assertEquals(9L, cap.captured.lastSuccessAt)
     }
 }

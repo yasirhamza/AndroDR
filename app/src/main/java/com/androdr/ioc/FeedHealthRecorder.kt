@@ -3,6 +3,7 @@ package com.androdr.ioc
 import android.util.Log
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
+import com.androdr.integrity.IntegrityReason
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,7 +35,10 @@ class FeedHealthRecorder @Inject constructor(
 
     /**
      * Run [block] and record health for [feedId]. [succeeded] maps the block's
-     * result to success/failure. Returns the block's result, or null if [block]
+     * result to success/failure. A non-null [integrityFailure] for the result wins
+     * over [succeeded]: the row records that reason's fixed code instead of a
+     * success or the generic "empty result" — one write either way, so the
+     * failure streak counts refresh cycles. Returns the block's result, or null if [block]
      * itself threw. Never throws: a feed failure OR a DB-write failure is
      * recorded/logged, not propagated — matching IntelRefresher's fault-tolerant
      * "each step independent" contract.
@@ -43,6 +47,7 @@ class FeedHealthRecorder @Inject constructor(
     suspend fun <T> record(
         feedId: String,
         succeeded: (T) -> Boolean,
+        integrityFailure: (T) -> IntegrityReason? = { null },
         block: suspend () -> T,
     ): T? {
         val now = nowMs()
@@ -55,13 +60,24 @@ class FeedHealthRecorder @Inject constructor(
             recordFailureSafe(feedId, now, e.message ?: e.javaClass.simpleName)
             return null
         }
-        if (succeeded(result)) {
+        val integrity = integrityFailure(result)
+        if (integrity != null) {
+            recordFailureSafe(feedId, now, integrity.code)
+        } else if (succeeded(result)) {
             recordSuccessSafe(feedId, now)
         } else {
             recordFailureSafe(feedId, now, "empty result")
         }
         return result
     }
+
+    /**
+     * Records a signed-release refusal for [feedId] as one failure: `lastError` is the
+     * reason's fixed [IntegrityReason.code] (never exception text, #236) and the streak
+     * increments. Never throws.
+     */
+    suspend fun recordIntegrityFailure(feedId: String, reason: IntegrityReason) =
+        recordFailureSafe(feedId, nowMs(), reason.code)
 
     /** Convenience for count-returning feeds: success iff count > 0. */
     suspend fun recordCount(feedId: String, block: suspend () -> Int): Int =

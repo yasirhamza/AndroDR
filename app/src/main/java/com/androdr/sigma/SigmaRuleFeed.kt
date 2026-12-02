@@ -51,25 +51,34 @@ class SigmaRuleFeed(
     var lastRejected: List<RejectedRuleFile> = emptyList()
         private set
 
+    /** The remote rules only; see [fetchWithRelease]. */
+    suspend fun fetch(): List<SigmaRule> = fetchWithRelease().first
+
+    /**
+     * [fetch], plus the default-repo [ReleaseCheck] made by THIS fetch. Callers that act on the
+     * check (the refresher's health row and floor commit) use this pair rather than [lastRelease],
+     * which a concurrent fetch may have overwritten.
+     */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun fetch(): List<SigmaRule> = withContext(Dispatchers.IO) {
+    suspend fun fetchWithRelease(): Pair<List<SigmaRule>, ReleaseCheck> = withContext(Dispatchers.IO) {
         val allRules = mutableListOf<SigmaRule>()
         val allRejected = mutableListOf<RejectedRuleFile>()
 
         // Default public repo — only under a verified signed release, and manifest REQUIRED
         // (fail closed if absent). Custom URLs below are independent of the release.
-        when (val outcome = releaseGate.current()) {
+        val release = when (val outcome = releaseGate.current()) {
             is ReleaseOutcome.Refused -> {
                 Log.e(TAG, "Default rules refused: ${outcome.reason.code}")
-                lastRelease = ReleaseCheck(outcome.reason, null)
+                ReleaseCheck(outcome.reason, null)
             }
             is ReleaseOutcome.Verified -> {
                 val fetched = fetchFromRepo(DEFAULT_BASE_URL, requireManifest = true, release = outcome.index)
-                lastRelease = ReleaseCheck(fetched.integrity, if (fetched.integrity == null) outcome.index else null)
                 allRules.addAll(fetched.rules)
                 allRejected.addAll(fetched.rejected)
+                ReleaseCheck(fetched.integrity, if (fetched.integrity == null) outcome.index else null)
             }
         }
+        lastRelease = release
 
         // Custom rule URLs from settings
         @Suppress("TooGenericExceptionCaught", "SwallowedException")
@@ -95,7 +104,7 @@ class SigmaRuleFeed(
         Log.i(TAG, "Fetched ${allRules.size} remote SIGMA rules from ${1 + customUrls.size} source(s)" +
             if (allRejected.isEmpty()) "" else ", ${allRejected.size} rejected")
         lastRejected = allRejected
-        allRules
+        allRules to release
     }
 
     @Suppress("TooGenericExceptionCaught", "ReturnCount")

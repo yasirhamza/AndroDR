@@ -4,6 +4,11 @@ import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
 import com.androdr.data.model.Indicator
 import com.androdr.data.repo.CveRepository
+import com.androdr.integrity.IntegrityReason
+import com.androdr.integrity.IntegrityStatus
+import com.androdr.integrity.ReleaseCheck
+import com.androdr.integrity.ReleaseIndex
+import com.androdr.integrity.SignedReleaseVerifier
 import com.androdr.sigma.SigmaRule
 import com.androdr.sigma.SigmaRuleEngine
 import com.androdr.sigma.SigmaRuleFeed
@@ -52,11 +57,21 @@ class IntelRefresherTest {
     private val sigmaRuleEngine = mockk<SigmaRuleEngine>(relaxed = true)
     // relaxed: refreshCveDatabase logs getActivelyExploitedCount() on success.
     private val cveRepository = mockk<CveRepository>(relaxed = true)
+    private val iocDataManifest = mockk<IocDataManifest>()
+    // relaxed: commit(...) is the floor raise under test.
+    private val releaseVerifier = mockk<SignedReleaseVerifier>(relaxed = true)
 
-    private fun refresher(indicatorResolver: IndicatorResolver = mockk(relaxed = true)) = IntelRefresher(
+    private val index = ReleaseIndex(version = 1_000L, manifestHashes = mapOf("rules.sha256" to "a"))
+    private val verified = ReleaseCheck(null, index)
+
+    private fun refresher(
+        indicatorResolver: IndicatorResolver = mockk(relaxed = true),
+        healthRecorder: FeedHealthRecorder = recorder,
+        engine: SigmaRuleEngine = sigmaRuleEngine,
+    ) = IntelRefresher(
         indicatorUpdater, indicatorResolver, knownAppUpdater, publicRepoIocFeed, knownAppResolver,
-        oemPrefixResolver, brandImpersonationResolver, trackerRegistry, sigmaRuleFeed, sigmaRuleEngine,
-        cveRepository, recorder,
+        oemPrefixResolver, brandImpersonationResolver, trackerRegistry, sigmaRuleFeed, engine,
+        cveRepository, healthRecorder, iocDataManifest, releaseVerifier,
     )
 
     private fun allFeedsSucceed() {
@@ -66,7 +81,9 @@ class IntelRefresherTest {
         coEvery { oemPrefixResolver.refresh() } returns 10
         coEvery { brandImpersonationResolver.refresh() } returns 25
         coEvery { trackerRegistry.refresh() } returns 428
-        coEvery { sigmaRuleFeed.fetch() } returns listOf(mockk<SigmaRule>(), mockk<SigmaRule>())
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns
+            (listOf(mockk<SigmaRule>(), mockk<SigmaRule>()) to verified)
+        coEvery { iocDataManifest.releaseCheck() } returns verified
         every { sigmaRuleFeed.lastRejected } returns emptyList()
         coEvery { cveRepository.refresh() } returns 5
     }
@@ -231,5 +248,163 @@ class IntelRefresherTest {
         assertEquals(5, report.cveReachable)
         assertEquals(10, report.oemPrefixes)
         coVerify { cveRepository.refresh() }
+    }
+
+    // ── Task 6 (#238): integrity reasons, floor commit, mismatch escalation ──
+
+    /** In-memory feed_health table, so a test can read the row a refresh left behind. */
+    private class FakeFeedHealthDao : FeedHealthDao {
+        val rows = HashMap<String, FeedHealth>()
+        val writes = ArrayList<FeedHealth>()
+        override suspend fun get(feedId: String): FeedHealth? = rows[feedId]
+        override suspend fun getAll(): List<FeedHealth> = rows.values.toList()
+        override suspend fun upsert(health: FeedHealth) { writes += health; rows[health.feedId] = health }
+        override suspend fun staleSince(threshold: Long): List<FeedHealth> =
+            rows.values.filter { it.lastSuccessAt < threshold }
+    }
+
+    private fun writesFor(dao: FakeFeedHealthDao, feedId: String) = dao.writes.filter { it.feedId == feedId }
+
+    @Test
+    fun `signature failure recorded with fixed code not exception text`() = runTest {
+        allFeedsSucceed()
+        val dao = FakeFeedHealthDao()
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns
+            (emptyList<SigmaRule>() to ReleaseCheck(IntegrityReason.SIGNATURE_INVALID, null))
+
+        refresher(healthRecorder = FeedHealthRecorder(dao)).refreshAll()
+
+        val writes = writesFor(dao, FeedHealthRecorder.FEED_SIGMA_RULES)
+        assertEquals("exactly one health write for the feed", 1, writes.size)
+        assertEquals("signature_invalid", writes.single().lastError)
+        assertEquals(1, writes.single().consecutiveFailures)
+    }
+
+    @Test
+    fun `ioc-data mismatch is recorded once with its code`() = runTest {
+        allFeedsSucceed()
+        val dao = FakeFeedHealthDao()
+        coEvery { publicRepoIocFeed.update() } returns UpdateResult(written = 0, evicted = 0)
+        coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
+
+        refresher(healthRecorder = FeedHealthRecorder(dao)).refreshAll()
+
+        val writes = writesFor(dao, FeedHealthRecorder.FEED_PUBLIC_REPO_IOC)
+        assertEquals("exactly one health write for the feed", 1, writes.size)
+        assertEquals("release_mismatch", writes.single().lastError)
+        assertEquals(1, writes.single().consecutiveFailures)
+    }
+
+    @Test
+    fun `an integrity reason is recorded even when custom rule URLs returned rules`() = runTest {
+        allFeedsSucceed()
+        val dao = FakeFeedHealthDao()
+        val custom = listOf(mockk<SigmaRule>())
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns
+            (custom to ReleaseCheck(IntegrityReason.ROLLBACK_REFUSED, null))
+
+        refresher(healthRecorder = FeedHealthRecorder(dao)).refreshAll()
+
+        val writes = writesFor(dao, FeedHealthRecorder.FEED_SIGMA_RULES)
+        assertEquals(1, writes.size)
+        assertEquals("rollback_refused", writes.single().lastError)
+        verify { sigmaRuleEngine.setRemoteRules(custom, any()) }
+    }
+
+    @Test
+    fun `floor committed only when both feeds verified`() = runTest {
+        allFeedsSucceed()
+
+        refresher().refreshAll()
+
+        coVerify(exactly = 1) { releaseVerifier.commit(index) }
+    }
+
+    @Test
+    fun `no commit when ioc-data mismatched`() = runTest {
+        allFeedsSucceed()
+        coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
+
+        refresher().refreshAll()
+
+        coVerify(exactly = 0) { releaseVerifier.commit(any()) }
+    }
+
+    @Test
+    fun `no commit when rules were refused`() = runTest {
+        allFeedsSucceed()
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns
+            (emptyList<SigmaRule>() to ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null))
+
+        refresher().refreshAll()
+
+        coVerify(exactly = 0) { releaseVerifier.commit(any()) }
+    }
+
+    @Test
+    fun `no commit when the two feeds verified against different releases`() = runTest {
+        allFeedsSucceed()
+        coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(null, index.copy(version = 2_000L))
+
+        refresher().refreshAll()
+
+        coVerify(exactly = 0) { releaseVerifier.commit(any()) }
+    }
+
+    @Test
+    fun `no commit when the rules fetch did not evaluate the release this refresh`() = runTest {
+        allFeedsSucceed()
+        coEvery { sigmaRuleFeed.fetchWithRelease() } throws IllegalStateException("boom")
+
+        refresher().refreshAll()
+
+        coVerify(exactly = 0) { releaseVerifier.commit(any()) }
+    }
+
+    @Test
+    fun `the refresher uses its own fetch's release check, not the feed's shared lastRelease`() = runTest {
+        // A concurrent bootstrap fetch may have left a success in lastRelease; this refresh refused.
+        allFeedsSucceed()
+        every { sigmaRuleFeed.lastRelease } returns verified
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns
+            (emptyList<SigmaRule>() to ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null))
+
+        refresher().refreshAll()
+
+        coVerify(exactly = 0) { releaseVerifier.commit(any()) }
+    }
+
+    @Test
+    fun `mid-publish mismatch keeps previous in-memory rules`() = runTest {
+        allFeedsSucceed()
+        val engine = SigmaRuleEngine(mockk(relaxed = true))
+        val earlier = mockk<SigmaRule>()
+        every { earlier.id } returns "androdr-remote-1"
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns (listOf(earlier) to verified)
+        val refresher = refresher(engine = engine)
+        refresher.refreshAll()
+        assertTrue(engine.hasRemoteRules())
+
+        coEvery { sigmaRuleFeed.fetchWithRelease() } returns
+            (emptyList<SigmaRule>() to ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null))
+        refresher.refreshAll()
+
+        assertTrue("earlier remote rules survive a mismatched refresh", engine.hasRemoteRules())
+        assertEquals(listOf("androdr-remote-1"), engine.getRules().map { it.id })
+    }
+
+    @Test
+    fun `a mismatch on two consecutive refreshes escalates to a security failure`() = runTest {
+        allFeedsSucceed()
+        val dao = FakeFeedHealthDao()
+        coEvery { publicRepoIocFeed.update() } returns UpdateResult(written = 0, evicted = 0)
+        coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
+        val refresher = refresher(healthRecorder = FeedHealthRecorder(dao))
+
+        refresher.refreshAll()
+        assertFalse("one mismatch is an outage", IntegrityStatus.isSecurityFailure(dao.getAll()))
+
+        refresher.refreshAll()
+        assertTrue("a persistent mismatch is a security failure", IntegrityStatus.isSecurityFailure(dao.getAll()))
     }
 }

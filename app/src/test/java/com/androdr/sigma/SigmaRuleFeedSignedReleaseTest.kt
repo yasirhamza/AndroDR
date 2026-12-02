@@ -124,4 +124,18 @@ class SigmaRuleFeedSignedReleaseTest {
         assertEquals(0, f.fetch().size)
         assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), f.lastRelease)
     }
+
+    @Test
+    fun `fetchWithRelease returns the rules together with this fetch's own release check`() = runBlocking {
+        val gate = matchingGate()
+        val f = feed(gate)
+        val (rules, check) = f.fetchWithRelease()
+        assertEquals(1, rules.size)
+        assertEquals(ReleaseCheck(null, (gate.outcome as ReleaseOutcome.Verified).index), check)
+
+        gate.outcome = ReleaseOutcome.Refused(IntegrityReason.ROLLBACK_REFUSED)
+        val (none, refused) = f.fetchWithRelease()
+        assertEquals(0, none.size)
+        assertEquals(ReleaseCheck(IntegrityReason.ROLLBACK_REFUSED, null), refused)
+    }
 }
