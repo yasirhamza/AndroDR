@@ -185,10 +185,13 @@ Required as part of the `validate` check:
   `release.json` changed. A PR that touches no delivered content may leave
   `release.json` alone.
 - `validation/allowed_signers` holds the same two public keys baked into the
-  app, **each line carrying the `verify-required` option** — without it
-  `ssh-keygen -Y verify` accepts touch-only signatures the app would refuse
-  (the option lives in the key handle, not the public key). A cross-check
-  test in AndroDR (below) keeps the keys and the option in sync.
+  app (`namespaces="androdr-intel-release"`). OpenSSH's allowed-signers
+  format has **no** `verify-required` option (found 2026-12-02 on first
+  real signing), so `ssh-keygen -Y verify` alone accepts touch-only
+  signatures. CI therefore also parses the signature and requires type
+  `sk-ssh-ed25519@openssh.com` with flags UP|UV (`0x05`), the same check
+  the app makes. A cross-check test in AndroDR (below) keeps the keys in
+  sync.
 
 Effect: in normal operation an unsigned or stale-signed merge cannot reach
 `main`, so phones never see a "merged but unsigned" state. If branch

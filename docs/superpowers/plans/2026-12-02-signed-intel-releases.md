@@ -19,7 +19,7 @@
 - Verifier cache TTL 10 minutes.
 - Failure reason strings, exactly: `signature_invalid`, `rollback_refused` (security class); `release_unreachable`, `release_mismatch` (outage class). A `release_mismatch` that persists for 2 consecutive refresh cycles is escalated to security class.
 - No fallback to unsigned default-repo content. Custom rule URLs and third-party mirror feeds are untouched.
-- Two keys (primary + backup) in `ReleaseKeys`; both appear in rules `validation/allowed_signers` with the `verify-required` option and principal `androdr-release`.
+- Two keys (primary + backup) in `ReleaseKeys`; both appear in rules `validation/allowed_signers` with principal `androdr-release` and `namespaces="androdr-intel-release"` (allowed_signers has no `verify-required` option; UV is enforced from the signature flags in CI and the app).
 - New device-posture rule is capped at `level: medium`.
 - Never hand-roll Ed25519. Use BouncyCastle `org.bouncycastle.crypto.signers.Ed25519Signer`.
 - Owner-only steps (key generation, signing) are marked **[OWNER]**. Agents never run `ssh-keygen -Y sign` with a real key.
@@ -67,7 +67,7 @@ Work in a clone of the rules repo (not the pinned submodule checkout).
 
 **Interfaces:**
 - Produces: `release_index.build(main_version: int, now: int, rules_manifest: bytes, ioc_manifest: bytes) -> bytes` (canonical JSON: `json.dumps(obj, indent=2, sort_keys=False) + "\n"`, key order `format, version, manifests`, manifests key order `rules.sha256, ioc-data.sha256`); `release_index.check(index_bytes: bytes, rules_manifest: bytes, ioc_manifest: bytes) -> list[str]` (list of problems, empty = ok).
-- `allowed_signers` lines: `androdr-release namespaces="androdr-intel-release",verify-required <keytype> <base64> <comment>`.
+- `allowed_signers` lines: `androdr-release namespaces="androdr-intel-release" <keytype> <base64> <comment>` (superseded 2026-12-02: verify-required is not an allowed_signers option).
 
 - [ ] **Step 1: Write failing tests** in `test_release_index.py`:
   - `test_version_is_now_when_ahead`: `build(100, 5000, b"a", b"b")` → version `5000`.
@@ -292,9 +292,9 @@ This is the safe-ordering case: a new field plus a new rule. The rule and taxono
 - [ ] **Step 1: Write the tests** (same `repoRoot()` pattern as `RuleManifestIntegrityTest`):
   - `pinned release json verifies with baked keys` (`SshSig.verify` with `ReleaseKeys.blobs()`)
   - `pinned release hashes match pinned manifests`
-  - `allowed_signers equals ReleaseKeys and every line is verify-required`
+  - `allowed_signers equals ReleaseKeys` and `pinned release signature has UP and UV flags`
   - `BuildConfig MIN_RELEASE_VERSION equals pinned release version`
-- [ ] **Step 2:** Run against the current pin. Expected: PASS. Then break each one locally (edit one byte of a copy of `rules.sha256` in a temp dir passed via a test seam; drop `verify-required` from a temp copy) and confirm it FAILS. Revert.
+- [ ] **Step 2:** Run against the current pin. Expected: PASS. Then break each one locally (edit one byte of a copy of `rules.sha256` in a temp dir passed via a test seam; swap one key in a temp allowed_signers copy) and confirm it FAILS. Revert.
 - [ ] **Step 3: Commit** `test(integrity): pinned release cross-checks (#238)`.
 
 ### Task 9: Release gate, docs, adversary fixtures
