@@ -4,7 +4,8 @@ import android.util.Log
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
 import com.androdr.integrity.IntegrityReason
-import com.androdr.integrity.MismatchTracker
+import com.androdr.integrity.IntegrityStatus
+import com.androdr.integrity.IntegrityTracker
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,11 +33,11 @@ import javax.inject.Singleton
 @Singleton
 class FeedHealthRecorder(
     private val feedHealthDao: FeedHealthDao,
-    private val mismatchTracker: MismatchTracker,
+    private val integrityTracker: IntegrityTracker,
     private val clock: () -> Long,
 ) {
-    @Inject constructor(feedHealthDao: FeedHealthDao, mismatchTracker: MismatchTracker) :
-        this(feedHealthDao, mismatchTracker, System::currentTimeMillis)
+    @Inject constructor(feedHealthDao: FeedHealthDao, integrityTracker: IntegrityTracker) :
+        this(feedHealthDao, integrityTracker, System::currentTimeMillis)
 
     /**
      * Run [block] and record health for [feedId]. [succeeded] maps the block's
@@ -90,7 +91,7 @@ class FeedHealthRecorder(
             Log.w(TAG, "feed_health upsert failed for $feedId (success): ${e.message}")
             return
         }
-        trackMismatch(feedId, error = null, priorError = null, now = now)
+        trackIntegrity(feedId, error = null, priorError = null, now = now)
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -112,28 +113,29 @@ class FeedHealthRecorder(
             Log.w(TAG, "feed_health upsert failed for $feedId (failure): ${e.message}")
             return
         }
-        trackMismatch(feedId, error = error, priorError = prior?.lastError, now = now)
+        trackIntegrity(feedId, error = error, priorError = prior?.lastError, now = now)
     }
 
     /**
-     * Keeps the critical feeds' mismatch start in step with the row just written: a
-     * release_mismatch that follows anything else (or finds no start recorded) starts the clock,
-     * a repeat keeps it, and every other outcome clears it. Runs only after the row write succeeded. Never throws.
+     * Keeps the critical feeds' integrity-failure start in step with the row just written. An
+     * escalating integrity reason ([IntegrityStatus.ESCALATING_CODES]) starts the clock when the
+     * prior row held none, or when no start is recorded (a lost tracker write, or a row from an
+     * earlier build); consecutive ones keep it even if the code changes; any other outcome
+     * (success, outage, generic or thrown failure) clears it. Runs only after the row write
+     * succeeded. Never throws.
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun trackMismatch(feedId: String, error: String?, priorError: String?, now: Long) {
+    private suspend fun trackIntegrity(feedId: String, error: String?, priorError: String?, now: Long) {
         if (feedId !in CRITICAL_FEEDS) return
-        val mismatch = IntegrityReason.RELEASE_MISMATCH.code
+        val codes = IntegrityStatus.ESCALATING_CODES
         try {
             when {
-                error != mismatch -> mismatchTracker.setSince(feedId, null)
-                // A repeat keeps the original start, unless none was recorded (a lost tracker write,
-                // or a row from before this build): then start now, or it could never escalate.
-                priorError != mismatch || mismatchTracker.since(feedId) == null ->
-                    mismatchTracker.setSince(feedId, now)
+                error !in codes -> integrityTracker.setSince(feedId, null)
+                priorError !in codes || integrityTracker.since(feedId) == null ->
+                    integrityTracker.setSince(feedId, now)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "mismatch tracker update failed for $feedId: ${e.message}")
+            Log.w(TAG, "integrity tracker update failed for $feedId: ${e.message}")
         }
     }
 

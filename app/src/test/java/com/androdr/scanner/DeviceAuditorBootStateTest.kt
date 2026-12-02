@@ -3,7 +3,7 @@ package com.androdr.scanner
 import android.content.Context
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.repo.CveRepository
-import com.androdr.integrity.MismatchTracker
+import com.androdr.integrity.IntegrityTracker
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -22,7 +22,7 @@ class DeviceAuditorBootStateTest {
         context = mockk<Context>(relaxed = true),
         cveRepository = mockk<CveRepository>(relaxed = true),
         feedHealthDao = mockk<FeedHealthDao>(relaxed = true),
-        mismatchTracker = mockk<MismatchTracker>(relaxed = true)
+        integrityTracker = mockk<IntegrityTracker>(relaxed = true)
     )
 
     @Test

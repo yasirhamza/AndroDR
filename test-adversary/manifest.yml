@@ -788,13 +788,15 @@ scenarios:
     risk: high
     technique: T1554
     tactic: persistence
-    description: "Tampered release (one byte of release.json changed): refused, androdr-114 fires"
+    # Fails closed at once; the androdr-114 alarm waits for a 1 h run, because per-file CDN skew
+    # after a real publish (new release.json, old .sig) looks the same on its first occurrence.
+    description: "Tampered release (one byte of release.json changed): refused, no androdr-114 on the first occurrence"
     source: intel_release
     release: tampered
     tags: [android, integrity, signed-release]
     expected_patterns:
       - "feed_health sigma_rules: last_error=signature_invalid"
-      - "~\\[!!\\] .*Threat intelligence could not be verified"
+      - "!~\\[!!\\] .*Threat intelligence could not be verified"
 
   - id: intel_release_rollback
     track: 6
@@ -803,21 +805,23 @@ scenarios:
     tactic: persistence
     # The rules repo's first signed release (ed930cc, version 1796223551), validly signed but below
     # the build floor (fixtures/intel/rollback; AdversaryRollbackFixtureTest pins both facts).
-    description: "Rolled-back release (older, validly signed): refused, androdr-114 fires"
+    # Fails closed at once; the alarm waits for a 1 h run (a stale CDN edge can serve the older
+    # signed index after a restart, so a first occurrence is not proof of replay).
+    description: "Rolled-back release (older, validly signed): refused, no androdr-114 on the first occurrence"
     source: intel_release
     release: rollback
     tags: [android, integrity, signed-release]
     expected_patterns:
       - "feed_health sigma_rules: last_error=rollback_refused"
-      - "~\\[!!\\] .*Threat intelligence could not be verified"
+      - "!~\\[!!\\] .*Threat intelligence could not be verified"
 
   - id: intel_release_mismatch
     track: 6
     risk: medium
     technique: T1554
     tactic: persistence
-    # rules.sha256 differs from the signed hash: normal for minutes after a real publish, so it
-    # escalates only after a 1 h run. A first occurrence must fail closed without the finding.
+    # rules.sha256 differs from the signed hash: normal for minutes after a real publish. Like every
+    # integrity reason it escalates only after a 1 h run; a first occurrence fails closed without the finding.
     description: "Mismatched manifest: rules refused, no androdr-114 on the first occurrence"
     source: intel_release
     release: mismatch

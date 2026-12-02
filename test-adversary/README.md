@@ -83,14 +83,16 @@ Track 3 and 4 run without MalwareBazaar credentials.
 ## Signed intel releases (track 6)
 
 Each `intel_release` scenario serves a rules-repo tree from this host and checks that the
-debug build refuses it, fail-closed, with the right `feed_health` reason, and raises
-androdr-114 only for the security-class reasons:
+debug build refuses it, fail-closed, with the right `feed_health` reason, and does not raise
+androdr-114 on the first occurrence. Every integrity reason (`signature_invalid`,
+`rollback_refused`, `release_mismatch`) alarms only once it has persisted 1 h, because per-file
+CDN caching after a legitimate publish can briefly produce each of them:
 
 | Scenario | Served | Reason | androdr-114 |
 |---|---|---|---|
 | `intel_release_unsigned` | `release.json.sig` missing | `release_unreachable` | no |
-| `intel_release_tampered` | one byte of `release.json` changed | `signature_invalid` | yes |
-| `intel_release_rollback` | first signed release (ed930cc), below the build floor | `rollback_refused` | yes |
+| `intel_release_tampered` | one byte of `release.json` changed | `signature_invalid` | no (first hour) |
+| `intel_release_rollback` | first signed release (ed930cc), below the build floor | `rollback_refused` | no (first hour) |
 | `intel_release_mismatch` | `rules.sha256` differs from the signed hash | `release_mismatch` | no (first hour) |
 
 `intel-release.py` builds each tree from the pinned submodule (`git submodule update --init`;

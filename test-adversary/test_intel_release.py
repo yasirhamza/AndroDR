@@ -3,8 +3,8 @@
 intel-release.py builds the rules-repo tree a debug build is served (run.sh, source: intel_release),
 each variant changing the pinned release in exactly one way. These tests check each variant's one
 change on a synthetic tree (no submodule needed, so they run in the python-pipeline CI job), that
-each scenario's .patterns asserts the reason the app's code gives that change (and the androdr-114
-finding only for the security-class reasons), and that run.sh, the debug receiver and the debug
+each scenario's .patterns asserts the reason the app's code gives that change (and that androdr-114
+does not fire on a first occurrence: every reason alarms only after a 1 h run), and that run.sh, the debug receiver and the debug
 override agree on their names. The rollback fixture's signature and version are pinned on the
 Kotlin side (AdversaryRollbackFixtureTest), where the app's own verifier and floor are.
 """
@@ -44,7 +44,6 @@ EXPECTED_REASON = {
     "rollback": "rollback_refused",
     "mismatch": "release_mismatch",
 }
-SECURITY_CLASS = {"signature_invalid", "rollback_refused"}
 FINDING_LINE = r"\[!!\] .*Threat intelligence could not be verified"
 
 
@@ -170,10 +169,10 @@ def test_patterns_assert_the_apps_reason_and_finding(scenario):
     assert "intel refresh: sigma_remote_rules=0" in lines, "fail closed: no remote rules from this refresh"
     ioc = "none" if scenario["release"] == "mismatch" else reason
     assert f"feed_health public_repo_ioc: last_error={ioc}" in lines
-    if reason in SECURITY_CLASS:
-        assert f"~{FINDING_LINE}" in lines
-    else:
-        assert f"!~{FINDING_LINE}" in lines
+    # Each scenario is a first occurrence: fail closed, but no androdr-114 for any reason
+    # (IntegrityStatus.INTEGRITY_ESCALATE_MS; per-file CDN skew can briefly produce every one of them).
+    assert f"!~{FINDING_LINE}" in lines
+    assert f"~{FINDING_LINE}" not in lines
     for p in scenario["expected_patterns"]:
         assert p in lines, f"manifest pattern {p!r} missing from the .patterns file"
 
@@ -191,20 +190,31 @@ def test_finding_pattern_is_rule_114s_triggered_title():
 def test_patterns_match_a_report_shaped_like_the_apps(tmp_path):
     """The [!!] line is what ReportFormatter.appendFinding prints for a triggered finding."""
     report = tmp_path / "r.txt"
-    report.write_text(
-        "SUMMARY:\n  [!!]  MEDIUM    Threat intelligence could not be verified  (T1554)\n"
+    status = (
         "\n== INTEL REFRESH STATUS (debug harness) ==\nintel refresh: sigma_remote_rules=0\n"
         "feed_health public_repo_ioc: last_error=signature_invalid\n"
         "feed_health sigma_rules: last_error=signature_invalid\n"
     )
-    ok = subprocess.run(["bash", str(HERE / "check-patterns.sh"), str(report),
-                         str(EXPECTED / "intel_release_tampered.patterns")], capture_output=True, text=True)
-    assert ok.returncode == 0, ok.stdout
-    passed = report.read_text().replace("[!!]", "[OK]")
-    report.write_text(passed)
-    miss = subprocess.run(["bash", str(HERE / "check-patterns.sh"), str(report),
-                           str(EXPECTED / "intel_release_tampered.patterns")], capture_output=True, text=True)
-    assert miss.returncode == 1, "an untriggered [OK] line must not satisfy the finding assertion"
+    patterns = str(EXPECTED / "intel_release_tampered.patterns")
+    report.write_text(
+        "SUMMARY:\n  [OK]  Threat intelligence could not be verified\n" + status
+    )
+    ok = subprocess.run(["bash", str(HERE / "check-patterns.sh"), str(report), patterns],
+                        capture_output=True, text=True)
+    assert ok.returncode == 0, "an untriggered [OK] line is not the finding"
+    report.write_text(
+        "SUMMARY:\n  [!!]  MEDIUM    Threat intelligence could not be verified  (T1554)\n" + status
+    )
+    fired = subprocess.run(["bash", str(HERE / "check-patterns.sh"), str(report), patterns],
+                           capture_output=True, text=True)
+    assert fired.returncode == 1, "androdr-114 firing on a first occurrence must fail the scenario"
+
+
+def test_integrity_escalation_constant_is_the_one_the_patterns_name():
+    status_kt = REPO / "app" / "src" / "main" / "java" / "com" / "androdr" / "integrity" / "IntegrityStatus.kt"
+    assert "const val INTEGRITY_ESCALATE_MS = 60 * 60 * 1000L" in status_kt.read_text()
+    for name in ("tampered", "rollback", "mismatch"):
+        assert "IntegrityStatus.INTEGRITY_ESCALATE_MS" in (EXPECTED / f"intel_release_{name}.patterns").read_text()
 
 
 def kotlin_const(path, name):
@@ -253,6 +263,7 @@ def test_ci_path_filter_covers_every_input():
         "test-adversary/**",
         "app/src/debug/**",
         "app/src/main/java/com/androdr/integrity/SignedReleaseVerifier.kt",
+        "app/src/main/java/com/androdr/integrity/IntegrityStatus.kt",
         "app/src/main/res/raw/sigma_androdr_114_intel_integrity.yml",
     ):
         assert path in python, f"{path} missing from the python path filter"

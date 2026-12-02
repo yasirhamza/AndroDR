@@ -6,7 +6,7 @@ import com.androdr.data.model.FeedHealth
 import com.androdr.data.repo.CveRepository
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.IntegrityStatus
-import com.androdr.integrity.MismatchTracker
+import com.androdr.integrity.IntegrityTracker
 import com.androdr.ioc.FeedHealthRecorder
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -22,7 +22,7 @@ class DeviceAuditorIntelTest {
     private val now = 1_000_000_000_000L
     private val dao = mockk<FeedHealthDao>()
     private val since = HashMap<String, Long>()
-    private val tracker = object : MismatchTracker {
+    private val tracker = object : IntegrityTracker {
         override suspend fun since(feedId: String): Long? = since[feedId]
         override suspend fun setSince(feedId: String, since: Long?) = Unit
     }
@@ -31,7 +31,7 @@ class DeviceAuditorIntelTest {
         context = mockk<Context>(relaxed = true),
         cveRepository = mockk<CveRepository>(relaxed = true),
         feedHealthDao = dao,
-        mismatchTracker = tracker,
+        integrityTracker = tracker,
         clock = { now },
     )
 
@@ -74,10 +74,13 @@ class DeviceAuditorIntelTest {
     }
 
     @Test
-    fun `integrity failure sets intel_integrity_failure`() = runBlocking {
+    fun `persistent integrity failure sets intel_integrity_failure, a first occurrence does not`() = runBlocking {
         coEvery { dao.getAll() } returns listOf(
             row(FeedHealthRecorder.FEED_SIGMA_RULES, 1_000L, error = IntegrityReason.SIGNATURE_INVALID.code),
         )
+        since[FeedHealthRecorder.FEED_SIGMA_RULES] = now
+        assertFalse(auditor().collectIntelFields().integrityFailure)
+        since[FeedHealthRecorder.FEED_SIGMA_RULES] = now - IntegrityStatus.INTEGRITY_ESCALATE_MS
         assertTrue(auditor().collectIntelFields().integrityFailure)
     }
 
@@ -86,7 +89,7 @@ class DeviceAuditorIntelTest {
         coEvery { dao.getAll() } returns listOf(
             row(FeedHealthRecorder.FEED_SIGMA_RULES, 1_000L, error = IntegrityReason.RELEASE_MISMATCH.code),
         )
-        since[FeedHealthRecorder.FEED_SIGMA_RULES] = now - IntegrityStatus.MISMATCH_ESCALATE_MS
+        since[FeedHealthRecorder.FEED_SIGMA_RULES] = now - IntegrityStatus.INTEGRITY_ESCALATE_MS
         assertTrue(auditor().collectIntelFields().integrityFailure)
         since[FeedHealthRecorder.FEED_SIGMA_RULES] = now - 1_000L
         assertFalse(auditor().collectIntelFields().integrityFailure)

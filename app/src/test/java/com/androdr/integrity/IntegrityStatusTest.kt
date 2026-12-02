@@ -22,7 +22,7 @@ class IntegrityStatusTest {
     // ── Scenario harness: real recorder writes, then ask IntegrityStatus at the last write's time ──
 
     private val dao = FakeFeedHealthDao()
-    private val tracker = FakeMismatchTracker()
+    private val tracker = FakeIntegrityTracker()
     private var now = t0
     private val recorder = FeedHealthRecorder(dao, tracker) { now }
 
@@ -72,9 +72,47 @@ class IntegrityStatusTest {
     }
 
     @Test
-    fun `signature_invalid on its first occurrence is a security failure`() = runTest {
+    fun `signature_invalid on its first occurrence is not a security failure`() = runTest {
+        // A new release.json with the old .sig is per-file CDN skew for minutes after a publish.
         refresh(t0, IntegrityReason.SIGNATURE_INVALID, feed = ioc)
+        assertFalse(alarm())
+    }
+
+    @Test
+    fun `signature_invalid persisting an hour is a security failure`() = runTest {
+        refresh(t0, IntegrityReason.SIGNATURE_INVALID)
+        refresh(t0 + hour, IntegrityReason.SIGNATURE_INVALID)
         assertTrue(alarm())
+    }
+
+    @Test
+    fun `rollback_refused on its first occurrence is not a security failure, after an hour it is`() = runTest {
+        refresh(t0, IntegrityReason.ROLLBACK_REFUSED)
+        assertFalse(alarm())
+        refresh(t0 + hour, IntegrityReason.ROLLBACK_REFUSED)
+        assertTrue(alarm())
+    }
+
+    @Test
+    fun `mismatch then signature_invalid an hour later is a security failure`() = runTest {
+        refresh(t0, IntegrityReason.RELEASE_MISMATCH)
+        refresh(t0 + hour, IntegrityReason.SIGNATURE_INVALID)
+        assertTrue(alarm())
+    }
+
+    @Test
+    fun `signature_invalid, success, then signature_invalid two hours later is not a security failure`() = runTest {
+        refresh(t0, IntegrityReason.SIGNATURE_INVALID)
+        refresh(t0 + hour, null, ok = true)
+        refresh(t0 + 3 * hour, IntegrityReason.SIGNATURE_INVALID)
+        assertFalse(alarm())
+    }
+
+    @Test
+    fun `release_unreachable never escalates`() = runTest {
+        refresh(t0, IntegrityReason.RELEASE_UNREACHABLE)
+        refresh(t0 + 24 * hour, IntegrityReason.RELEASE_UNREACHABLE)
+        assertFalse(alarm())
     }
 
     // ── Pure function ──
@@ -97,8 +135,17 @@ class IntegrityStatusTest {
     }
 
     @Test
-    fun `rollback is a security failure on first occurrence`() {
-        assertTrue(IntegrityStatus.isSecurityFailure(listOf(row(rules, "rollback_refused", 1)), emptyMap(), t0))
+    fun `every escalating reason alarms exactly at the one-hour boundary`() {
+        for (code in listOf("signature_invalid", "rollback_refused", "release_mismatch")) {
+            val rows = listOf(row(rules, code, 1))
+            assertFalse(code, IntegrityStatus.isSecurityFailure(rows, mapOf(rules to t0), t0 + hour - 1))
+            assertTrue(code, IntegrityStatus.isSecurityFailure(rows, mapOf(rules to t0), t0 + hour))
+        }
+    }
+
+    @Test
+    fun `a security-class reason with no recorded start never escalates`() {
+        assertFalse(IntegrityStatus.isSecurityFailure(listOf(row(rules, "rollback_refused", 1)), emptyMap(), t0))
     }
 
     @Test
@@ -130,7 +177,7 @@ class IntegrityStatusTest {
     fun `any one critical row is enough`() {
         assertTrue(
             IntegrityStatus.isSecurityFailure(
-                listOf(row(rules, null, 0), row(ioc, "rollback_refused", 1)), emptyMap(), t0,
+                listOf(row(rules, null, 0), row(ioc, "rollback_refused", 1)), mapOf(ioc to t0 - hour), t0,
             ),
         )
     }

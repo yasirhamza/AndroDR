@@ -2,7 +2,7 @@ package com.androdr.ioc
 
 import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
-import com.androdr.integrity.FakeMismatchTracker
+import com.androdr.integrity.FakeIntegrityTracker
 import com.androdr.integrity.IntegrityReason
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -32,7 +32,7 @@ class FeedHealthRecorderTest {
     fun `successful count clears failure streak and stamps success`() = runTest {
         val prior = FeedHealth("f", lastAttemptAt = 1, lastSuccessAt = 1, lastError = "x", consecutiveFailures = 3)
         val (dao, cap) = daoWithPrior(prior)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.recordCount("f") { 42 }
 
@@ -48,7 +48,7 @@ class FeedHealthRecorderTest {
     fun `zero count is a failure that preserves prior success and increments streak`() = runTest {
         val prior = FeedHealth("f", lastAttemptAt = 100, lastSuccessAt = 100, lastError = null, consecutiveFailures = 2)
         val (dao, cap) = daoWithPrior(prior)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.recordCount("f") { 0 }
 
@@ -64,7 +64,7 @@ class FeedHealthRecorderTest {
     fun `thrown exception is recorded as failure, not propagated, returns null`() = runTest {
         val prior = FeedHealth("f", lastAttemptAt = 5, lastSuccessAt = 5, lastError = null, consecutiveFailures = 0)
         val (dao, cap) = daoWithPrior(prior)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.record<Int>("f", succeeded = { true }) { error("boom") }
 
@@ -78,7 +78,7 @@ class FeedHealthRecorderTest {
     @Test
     fun `first-ever failure leaves lastSuccessAt at zero`() = runTest {
         val (dao, cap) = daoWithPrior(null)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         recorder.recordCount("newfeed") { 0 }
 
@@ -89,7 +89,7 @@ class FeedHealthRecorderTest {
     @Test
     fun `non-empty list succeeds via custom predicate`() = runTest {
         val (dao, cap) = daoWithPrior(null)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.record("f", succeeded = { it.isNotEmpty() }) { listOf(1, 2, 3) }
 
@@ -104,7 +104,7 @@ class FeedHealthRecorderTest {
         val dao = mockk<FeedHealthDao>(relaxed = true)
         coEvery { dao.get(any()) } returns null
         coEvery { dao.upsert(any()) } throws RuntimeException("db locked")
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.recordCount("f") { 42 }
 
@@ -118,7 +118,7 @@ class FeedHealthRecorderTest {
         val dao = mockk<FeedHealthDao>(relaxed = true)
         coEvery { dao.get(any()) } throws RuntimeException("db corrupt")
         coEvery { dao.upsert(any()) } returns Unit
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.recordCount("f") { 0 } // empty → failure path → get() throws
 
@@ -152,7 +152,7 @@ class FeedHealthRecorderTest {
     fun `an integrity reason replaces the generic failure in a single write`() = runTest {
         val prior = FeedHealth("f", lastAttemptAt = 7, lastSuccessAt = 7, lastError = null, consecutiveFailures = 1)
         val (dao, cap) = daoWithPrior(prior)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         val result = recorder.record(
             "f",
@@ -170,7 +170,7 @@ class FeedHealthRecorderTest {
     @Test
     fun `an integrity reason overrides an otherwise successful result`() = runTest {
         val (dao, cap) = daoWithPrior(null)
-        val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+        val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
         recorder.record("f", succeeded = { true }, integrityFailure = { IntegrityReason.SIGNATURE_INVALID }) { 3 }
 
@@ -189,7 +189,7 @@ class FeedHealthRecorderTest {
 
     @Test
     fun `the first mismatch starts the clock and a repeat keeps the original start`() = runTest {
-        val tracker = FakeMismatchTracker()
+        val tracker = FakeIntegrityTracker()
         var now = 100L
         val recorder = FeedHealthRecorder(FakeFeedHealthDao(), tracker) { now }
 
@@ -201,27 +201,51 @@ class FeedHealthRecorderTest {
     }
 
     @Test
-    fun `any other write clears the mismatch clock`() = runTest {
+    fun `any integrity reason starts the clock`() = runTest {
+        for (reason in listOf(IntegrityReason.SIGNATURE_INVALID, IntegrityReason.ROLLBACK_REFUSED)) {
+            val tracker = FakeIntegrityTracker()
+            FeedHealthRecorder(FakeFeedHealthDao(), tracker) { 7L }.write(critical, reason)
+            assertEquals(reason.code, 7L, tracker.since(critical))
+        }
+    }
+
+    @Test
+    fun `the clock keeps its start while consecutive writes change integrity reason`() = runTest {
+        val tracker = FakeIntegrityTracker()
+        var now = 100L
+        val recorder = FeedHealthRecorder(FakeFeedHealthDao(), tracker) { now }
+
+        recorder.write(critical, IntegrityReason.RELEASE_MISMATCH)
+        now = 200L
+        recorder.write(critical, IntegrityReason.SIGNATURE_INVALID)
+        now = 300L
+        recorder.write(critical, IntegrityReason.ROLLBACK_REFUSED)
+
+        assertEquals(100L, tracker.since(critical))
+    }
+
+    @Test
+    fun `any other write clears the integrity clock`() = runTest {
         for (other in listOf<suspend FeedHealthRecorder.() -> Unit>(
             { write(critical, null, ok = true) },
             { write(critical, null, ok = false) },
             { write(critical, IntegrityReason.RELEASE_UNREACHABLE) },
             { record<Int>(critical, succeeded = { true }) { error("boom") } },
         )) {
-            val tracker = FakeMismatchTracker()
+            val tracker = FakeIntegrityTracker()
             val recorder = FeedHealthRecorder(FakeFeedHealthDao(), tracker) { 5L }
-            recorder.write(critical, IntegrityReason.RELEASE_MISMATCH)
+            recorder.write(critical, IntegrityReason.SIGNATURE_INVALID)
             recorder.other()
             assertNull(tracker.since(critical))
         }
     }
 
     @Test
-    fun `a failed health write leaves the mismatch clock unchanged`() = runTest {
+    fun `a failed health write leaves the integrity clock unchanged`() = runTest {
         val dao = mockk<FeedHealthDao>(relaxed = true)
         coEvery { dao.get(any()) } returns null
         coEvery { dao.upsert(any()) } throws RuntimeException("db locked")
-        val tracker = FakeMismatchTracker()
+        val tracker = FakeIntegrityTracker()
 
         FeedHealthRecorder(dao, tracker) { 5L }.write(critical, IntegrityReason.RELEASE_MISMATCH)
 
@@ -229,8 +253,8 @@ class FeedHealthRecorderTest {
     }
 
     @Test
-    fun `non-critical feeds never touch the mismatch clock`() = runTest {
-        val tracker = FakeMismatchTracker()
+    fun `non-critical feeds never touch the integrity clock`() = runTest {
+        val tracker = FakeIntegrityTracker()
         FeedHealthRecorder(FakeFeedHealthDao(), tracker) { 5L }
             .write(FeedHealthRecorder.FEED_CVE, IntegrityReason.RELEASE_MISMATCH)
         assertTrue(tracker.values.isEmpty())
@@ -242,14 +266,14 @@ class FeedHealthRecorderTest {
         val dao = FakeFeedHealthDao()
         dao.upsert(FeedHealth(critical, lastAttemptAt = 1, lastSuccessAt = 0, lastError = "release_mismatch",
             consecutiveFailures = 3))
-        val tracker = FakeMismatchTracker()
+        val tracker = FakeIntegrityTracker()
         var now = 1_000L
         val recorder = FeedHealthRecorder(dao, tracker) { now }
 
         recorder.write(critical, IntegrityReason.RELEASE_MISMATCH)
         assertEquals(1_000L, tracker.since(critical))
 
-        now += com.androdr.integrity.IntegrityStatus.MISMATCH_ESCALATE_MS
+        now += com.androdr.integrity.IntegrityStatus.INTEGRITY_ESCALATE_MS
         recorder.write(critical, IntegrityReason.RELEASE_MISMATCH)
         assertEquals("a repeat keeps the repaired start", 1_000L, tracker.since(critical))
         assertTrue(

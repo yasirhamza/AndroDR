@@ -270,12 +270,12 @@ Remote content from the default rules repo is trusted only through a signed rele
 
 | Reason | Meaning | Class |
 |---|---|---|
-| `signature_invalid` | bad, unparseable or unknown-key signature, wrong namespace, missing flags, or an index that is not format 1 | security: alarms at once |
-| `rollback_refused` | validly signed, but `version` is below the floor | security: alarms at once |
+| `signature_invalid` | bad, unparseable or unknown-key signature, wrong namespace, missing flags, or an index that is not format 1 | integrity: alarms once a run has lasted 1 h |
+| `rollback_refused` | validly signed, but `version` is below the floor | integrity: alarms once a run has lasted 1 h |
 | `release_unreachable` | `release.json` or its signature could not be fetched (a missing `.sig` included) | outage: normal staleness |
-| `release_mismatch` | a manifest's hash differs from the signed index (normal for minutes after a publish, while CDN caches disagree) | outage; alarms once a mismatch run has lasted 1 h |
+| `release_mismatch` | a manifest's hash differs from the signed index | integrity: alarms once a run has lasted 1 h |
 
-`IntegrityStatus` turns these into `intel_integrity_failure`, which the `device_auditor` rule androdr-114 (medium) reports together with stale critical feeds. Publishing (the owner signs with `scripts/sign-release.py` on the rules branch) is described in the rules repo README.
+Refusal is always immediate; only the alarm waits. `raw.githubusercontent.com` caches each file separately, so for minutes after a legitimate publish a phone can be served a new `release.json` with the old `.sig` (`signature_invalid`), an older signed index from a stale edge after a restart (`rollback_refused`), or a manifest the index does not name (`release_mismatch`). `FeedHealthRecorder` records, per critical feed, when the current run of these reasons began (`IntegrityTracker`, kept across a change of code within the run, cleared by a success or any other failure), and `IntegrityStatus` (`INTEGRITY_ESCALATE_MS`) turns a run of at least 1 h into `intel_integrity_failure`, which the `device_auditor` rule androdr-114 (medium) reports together with stale critical feeds. Publishing (the owner signs with `scripts/sign-release.py` on the rules branch) is described in the rules repo README.
 
 ---
 

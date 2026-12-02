@@ -4,7 +4,7 @@ import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.FeedHealth
 import com.androdr.data.model.Indicator
 import com.androdr.data.repo.CveRepository
-import com.androdr.integrity.FakeMismatchTracker
+import com.androdr.integrity.FakeIntegrityTracker
 import com.androdr.integrity.IntegrityReason
 import com.androdr.integrity.IntegrityStatus
 import com.androdr.integrity.ReleaseCheck
@@ -43,7 +43,7 @@ import org.junit.Test
 class IntelRefresherTest {
 
     private val dao = mockk<FeedHealthDao>(relaxed = true)
-    private val recorder = FeedHealthRecorder(dao, FakeMismatchTracker())
+    private val recorder = FeedHealthRecorder(dao, FakeIntegrityTracker())
 
     private val indicatorUpdater = mockk<IndicatorUpdater>()
     private val knownAppUpdater = mockk<KnownAppUpdater>()
@@ -262,7 +262,7 @@ class IntelRefresherTest {
         coEvery { sigmaRuleFeed.fetchWithRelease() } returns
             (emptyList<SigmaRule>() to ReleaseCheck(IntegrityReason.SIGNATURE_INVALID, null))
 
-        refresher(healthRecorder = FeedHealthRecorder(dao, FakeMismatchTracker())).refreshAll()
+        refresher(healthRecorder = FeedHealthRecorder(dao, FakeIntegrityTracker())).refreshAll()
 
         val writes = writesFor(dao, FeedHealthRecorder.FEED_SIGMA_RULES)
         assertEquals("exactly one health write for the feed", 1, writes.size)
@@ -277,7 +277,7 @@ class IntelRefresherTest {
         coEvery { publicRepoIocFeed.update() } returns UpdateResult(written = 0, evicted = 0)
         coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
 
-        refresher(healthRecorder = FeedHealthRecorder(dao, FakeMismatchTracker())).refreshAll()
+        refresher(healthRecorder = FeedHealthRecorder(dao, FakeIntegrityTracker())).refreshAll()
 
         val writes = writesFor(dao, FeedHealthRecorder.FEED_PUBLIC_REPO_IOC)
         assertEquals("exactly one health write for the feed", 1, writes.size)
@@ -293,7 +293,7 @@ class IntelRefresherTest {
         coEvery { sigmaRuleFeed.fetchWithRelease() } returns
             (custom to ReleaseCheck(IntegrityReason.ROLLBACK_REFUSED, null))
 
-        refresher(healthRecorder = FeedHealthRecorder(dao, FakeMismatchTracker())).refreshAll()
+        refresher(healthRecorder = FeedHealthRecorder(dao, FakeIntegrityTracker())).refreshAll()
 
         val writes = writesFor(dao, FeedHealthRecorder.FEED_SIGMA_RULES)
         assertEquals(1, writes.size)
@@ -387,7 +387,7 @@ class IntelRefresherTest {
     fun `a mismatch lasting past the escalation window becomes a security failure, a brief one does not`() = runTest {
         allFeedsSucceed()
         val dao = FakeFeedHealthDao()
-        val tracker = FakeMismatchTracker()
+        val tracker = FakeIntegrityTracker()
         var now = 1_000_000L
         coEvery { publicRepoIocFeed.update() } returns UpdateResult(written = 0, evicted = 0)
         coEvery { iocDataManifest.releaseCheck() } returns ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)

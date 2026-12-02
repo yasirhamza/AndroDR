@@ -11,7 +11,7 @@ import com.androdr.data.model.DeviceTelemetry
 import com.androdr.data.model.TelemetrySource
 import com.androdr.data.repo.CveRepository
 import com.androdr.integrity.IntegrityStatus
-import com.androdr.integrity.MismatchTracker
+import com.androdr.integrity.IntegrityTracker
 import com.androdr.ioc.FeedHealthRecorder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -28,15 +28,15 @@ class DeviceAuditor(
     private val context: Context,
     private val cveRepository: CveRepository,
     private val feedHealthDao: FeedHealthDao,
-    private val mismatchTracker: MismatchTracker,
+    private val integrityTracker: IntegrityTracker,
     private val clock: () -> Long,
 ) {
     @Inject constructor(
         @ApplicationContext context: Context,
         cveRepository: CveRepository,
         feedHealthDao: FeedHealthDao,
-        mismatchTracker: MismatchTracker,
-    ) : this(context, cveRepository, feedHealthDao, mismatchTracker, System::currentTimeMillis)
+        integrityTracker: IntegrityTracker,
+    ) : this(context, cveRepository, feedHealthDao, integrityTracker, System::currentTimeMillis)
 
     /** Threat-intel freshness and integrity posture fields (#245). */
     internal data class IntelFields(
@@ -62,7 +62,7 @@ class DeviceAuditor(
             staleCriticalCount = stale.count { it.feedId in FeedHealthRecorder.CRITICAL_FEEDS },
             integrityFailure = IntegrityStatus.isSecurityFailure(
                 rows,
-                mismatchTracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS),
+                integrityTracker.sinceFor(FeedHealthRecorder.CRITICAL_FEEDS),
                 now,
             ),
         )

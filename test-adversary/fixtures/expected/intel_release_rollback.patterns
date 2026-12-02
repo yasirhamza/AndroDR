@@ -7,5 +7,7 @@ SUMMARY:
 intel refresh: sigma_remote_rules=0
 feed_health sigma_rules: last_error=rollback_refused
 feed_health public_repo_ioc: last_error=rollback_refused
-# Security class: androdr-114 fires on the first occurrence.
-~\[!!\] .*Threat intelligence could not be verified
+# Fail closed at once, but androdr-114 waits until the failure has persisted 1 h
+# (IntegrityStatus.INTEGRITY_ESCALATE_MS): per-file CDN skew after a legitimate publish can produce
+# this reason briefly, so on the first occurrence the finding must not fire.
+!~\[!!\] .*Threat intelligence could not be verified

@@ -10,7 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class DataStoreMismatchTrackerTest {
+class DataStoreIntegrityTrackerTest {
 
     @get:Rule val tmp = TemporaryFolder()
 
@@ -19,14 +19,14 @@ class DataStoreMismatchTrackerTest {
     }
 
     @Test
-    fun `stores, reads and clears per feed under the integrity_mismatch_since key`() = runBlocking {
-        val tracker = DataStoreMismatchTracker(dataStore)
+    fun `stores, reads and clears per feed under the integrity_failure_since key`() = runBlocking {
+        val tracker = DataStoreIntegrityTracker(dataStore)
         assertNull(tracker.since("sigma_rules"))
 
         tracker.setSince("sigma_rules", 42L)
         assertEquals(42L, tracker.since("sigma_rules"))
         assertNull(tracker.since("public_repo_ioc"))
-        assertEquals(42L, dataStore.data.first()[longPreferencesKey("integrity_mismatch_since_sigma_rules")])
+        assertEquals(42L, dataStore.data.first()[longPreferencesKey("integrity_failure_since_sigma_rules")])
         assertEquals(mapOf("sigma_rules" to 42L), tracker.sinceFor(listOf("sigma_rules", "public_repo_ioc")))
 
         tracker.setSince("sigma_rules", null)

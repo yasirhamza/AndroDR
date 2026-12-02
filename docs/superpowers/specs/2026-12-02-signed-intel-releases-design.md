@@ -258,22 +258,38 @@ the APK was built.
 
 - `FeedHealthRecorder` gains fixed-string failure reasons for the
   `sigma_rules` and `public_repo_ioc` rows (never exception text — #236 rule):
-  - **Security class, alarm immediately:** `signature_invalid` (bad or
-    unparseable signature, unknown key, missing UV flag, wrong namespace or
-    format), `rollback_refused` (`version < floor`).
+  - **Integrity class:** `signature_invalid` (bad or unparseable signature,
+    unknown key, missing UV flag, wrong namespace or format),
+    `rollback_refused` (`version < floor`), `release_mismatch` (a manifest's
+    hash differs from the signed index).
   - **Outage class, normal staleness rules:** `release_unreachable` (index or
-    signature not fetchable), `release_mismatch` (a manifest's hash differs
-    from the signed index). Mismatch happens for a few minutes after every
-    legitimate publish, because `raw.githubusercontent.com` caches each file
-    separately and phones can see two commits at once. It can never cause
-    unsigned content to be *accepted* (it fails closed), so treating it as an
-    outage loses no protection. A mismatch that persists for 2 consecutive
-    refresh cycles is escalated to the security class.
+    signature not fetchable).
+- Every refusal fails closed immediately. The *alarm* for an integrity-class
+  reason waits until a run of them has persisted for 1 h of wall-clock time
+  (`IntegrityStatus.INTEGRITY_ESCALATE_MS`). Reason: `raw.githubusercontent.com`
+  caches each file separately for a few minutes after every legitimate publish,
+  and that skew hits the index/signature pair as well as the manifests. A phone
+  can be served a new `release.json` with the old `release.json.sig`
+  (`signature_invalid`); after a restart, a stale edge can serve the older
+  signed index below the raised floor (`rollback_refused`); and a manifest can
+  differ from the index (`release_mismatch`). Alarming on the first occurrence
+  would raise a false finding on some phones after every publish. Waiting loses
+  no protection, because nothing unverified is ever *accepted*.
+  - The run start is tracked per critical feed (`IntegrityTracker`, in the
+    settings DataStore). It is set by an integrity-class reason when the prior
+    row held none (or no start is recorded), kept while consecutive refreshes
+    stay within integrity-class reasons even if the code changes, and cleared
+    by a success or any other failure.
+  - *(Revised 2026-12-02. The first version alarmed on `signature_invalid` /
+    `rollback_refused` at once and escalated a mismatch after 2 consecutive
+    refresh cycles. Manual refreshes minutes apart and the CDN skew above made
+    both raise false alarms.)*
 - Build #245 as specified in the issue body (per-row stale finding using
   `FeedHealthDao.staleSince`, `device_auditor` / `device_posture`, capped
-  medium), plus an `intel_integrity_failure` field set by the security-class
-  reasons, so tampering produces the finding immediately rather than after
-  36 h. Rule authored, bundled, and mirrored to the submodule per convention.
+  medium), plus an `intel_integrity_failure` field set by a persistent
+  integrity-class run, so tampering produces the finding after 1 h rather than
+  after 36 h of staleness. Rule authored, bundled, and mirrored to the submodule
+  per convention.
 
 ### 5.7 Accepted residuals
 
