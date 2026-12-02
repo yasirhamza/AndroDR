@@ -31,7 +31,8 @@ class RulesRepoEndpointSourceTest {
             .filter { f -> f.readLines().any { "RULES_REPO_BASE_URL" in it && !it.trimStart().startsWith("*") } }
             .map { it.name }
         // IocDataManifest.kt only declares it; the release endpoint (src/release) returns it.
-        assertEquals(listOf("IocDataManifest.kt"), readers)
+        // SettingsRepository.kt fetches nothing: it refuses the default repo as a custom rule URL.
+        assertEquals(setOf("IocDataManifest.kt", "SettingsRepository.kt"), readers.toSet())
         val decl = File(src, "main/java/com/androdr/ioc/IocDataManifest.kt").readLines()
             .filter { "RULES_REPO_BASE_URL" in it && !it.trimStart().startsWith("*") }
         assertEquals(listOf("const val RULES_REPO_BASE_URL"), decl.map { it.substringBefore(" =") })
