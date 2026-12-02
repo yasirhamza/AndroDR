@@ -264,6 +264,19 @@ Deduplication is handled by the Room `UNIQUE` constraint on `(type, value)` comb
 
 Feed-level cursor state (last-fetched timestamps) and per-indicator provenance (`source`, `fetchedAt` fields on `Indicator`) are persisted in the database, making the ingest pipeline auditable after the fact.
 
+**Signed intel releases (`integrity/`, #238)**
+
+Remote content from the default rules repo is trusted only through a signed release index. `SignedReleaseVerifier` fetches `release.json` and `release.json.sig`, verifies the OpenSSH `SSHSIG` signature (`SshSig`) against the two owner FIDO2 keys baked into `ReleaseKeys` (touch and PIN/fingerprint flags required), and refuses a version below the rollback floor `max(persisted floor, BuildConfig.MIN_RELEASE_VERSION)`; the build-time floor is the pinned submodule's release. `SigmaRuleFeed` and `IocDataManifest` use `rules.sha256` / `ioc-data.sha256` only when their SHA-256 equals the signed entry, so every per-file hash check hangs off the signature. Any refusal fails closed: no remote rules or `ioc-data` from that refresh are used (bundled content and rules already loaded stay), and the floor rises only when both manifests matched the same release. Custom rule URLs from settings are outside this scheme. Refusals are recorded as the `sigma_rules` / `public_repo_ioc` feed_health reason (`IntegrityReason`):
+
+| Reason | Meaning | Class |
+|---|---|---|
+| `signature_invalid` | bad, unparseable or unknown-key signature, wrong namespace, missing flags, or an index that is not format 1 | security: alarms at once |
+| `rollback_refused` | validly signed, but `version` is below the floor | security: alarms at once |
+| `release_unreachable` | `release.json` or its signature could not be fetched (a missing `.sig` included) | outage: normal staleness |
+| `release_mismatch` | a manifest's hash differs from the signed index (normal for minutes after a publish, while CDN caches disagree) | outage; alarms once a mismatch run has lasted 1 h |
+
+`IntegrityStatus` turns these into `intel_integrity_failure`, which the `device_auditor` rule androdr-114 (medium) reports together with stale critical feeds. Publishing (the owner signs with `scripts/sign-release.py` on the rules branch) is described in the rules repo README.
+
 ---
 
 ### 4.4 Findings
