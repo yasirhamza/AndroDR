@@ -63,6 +63,7 @@ class ReleaseSignatureIntegrityTest {
     private val fixtureRelease get() = File(fixtureDir, "yubikey-release.json").readBytes()
     private val fixtureSig get() = File(fixtureDir, "yubikey-release.json.sig").readText()
     private val fixtureKeyBlob get() = File(fixtureDir, "yubikey-primary.pub").readText().trim().split(' ')[1]
+    private val fixtureBackupKeyBlob get() = File(fixtureDir, "yubikey-backup.pub").readText().trim().split(' ')[1]
     private val fixtureRulesManifest = "fixture rules manifest\n"
     private val fixtureIocManifest = "fixture ioc manifest\n"
 
@@ -105,6 +106,27 @@ class ReleaseSignatureIntegrityTest {
             fail("pinned release.json.sig was not made with touch+PIN (UP and UV): ${result.why}")
         }
         assertEquals(SshSig.Result.Valid, result)
+    }
+
+    /**
+     * G4 end-to-end (#238 final review, H): the release that ships with v1.0 is signed with the
+     * BACKUP key (YubiKey 5Ci, PIN), proving that losing the primary key needs no app release.
+     * Red until the owner re-signs the rules branch with the backup key.
+     */
+    @Test
+    fun `pinned release is signed by the backup key`() {
+        val p = pinned()
+        val backup = Base64.getDecoder().decode(fixtureBackupKeyBlob)
+        assertEquals(
+            "pinned release.json.sig is not a valid signature by the backup key",
+            SshSig.Result.Valid,
+            SshSig.verify(p.sig, p.release, NAMESPACE, listOf(backup)),
+        )
+    }
+
+    @Test
+    fun `backup key fixture is the backup key baked into the app`() {
+        assertEquals(fixtureBackupKeyBlob, ReleaseKeys.BACKUP.split(' ')[1])
     }
 
     @Test
