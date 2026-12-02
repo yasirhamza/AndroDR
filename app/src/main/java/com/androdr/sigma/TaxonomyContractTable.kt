@@ -93,8 +93,8 @@ internal val TAXONOMY_CONTRACT_TABLE: Map<String, ServiceContract> = linkedMapOf
             "intel_stale_critical_count" to
                 "Number of critical detection-content feeds (SIGMA rules, curated IOCs) that are stale",
             "intel_integrity_failure" to
-                "A signed intel release failed verification " +
-                "(invalid signature, rollback, or a sustained release mismatch)",
+                "An integrity failure (invalid signature, rollback, or release mismatch) " +
+                "that has persisted for at least 1 hour",
         ),
     ),
     "dns_monitor" to ServiceContract(
