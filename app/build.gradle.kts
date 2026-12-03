@@ -407,6 +407,14 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     robolectricAndroidAll(libs.robolectric.android.all)
     constraints {
+        // Robolectric 4.14.1 brings bcprov-jdk18on 1.78.1. The `implementation` pin above already
+        // wins on every resolved test classpath, but the dependency graph CI submits still records
+        // the declared 1.78.1 unless testImplementation carries its own constraint, and then
+        // dependency-review fails. Keep both. Gate: BouncyCastleTestClasspathTest + dependency-review.
+        testImplementation(libs.bouncycastle.bcprov) {
+            version { strictly(libs.versions.bouncycastle.get()) }
+            because("GHSA-574f-3g2m-x479, GHSA-9pwp-9qqc-pr26 (critical), GHSA-qp49-qgx5-5m26 (high): fixed in 1.85")
+        }
         // Robolectric 4.14.1 brings guava 33.3.1-jre (test classpath only; the APK ships only
         // listenablefuture:1.0). Gate: GuavaTestClasspathTest.
         testImplementation(libs.guava) {
