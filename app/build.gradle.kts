@@ -80,7 +80,7 @@ android {
         // The build number above tells builds of one version apart (About shows both, and
         // reports print "0.9.1 (build N)"). release.yml reads this line to name the GitHub
         // release, and VersionNameShapeTest pins its shape.
-        versionName = "0.9.1"
+        versionName = "1.0.0"
 
         // Release note: use the HEAD commit's subject line — that's what was just
         // built. Earlier revisions used `git log --grep=^feat(` which walked HEAD
