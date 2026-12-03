@@ -1,5 +1,6 @@
 package com.androdr.ioc
 
+import com.androdr.integrity.FakeReleaseGate
 import android.content.Context
 import android.content.res.Resources
 import com.androdr.privacy.model.DomainGrammar
@@ -194,7 +195,7 @@ class TrackerRegistryTest {
         val good = file(listOf(entry(1)))
         val bad = FakeRemote(mapOf(TrackerRegistry.PATH to good))
         bad.set(TrackerRegistry.PATH, good + "\n# tampered\n")
-        val registry = TrackerRegistry(contextWith { bundledText() }, IocDataManifest(bad))
+        val registry = TrackerRegistry(contextWith { bundledText() }, IocDataManifest(bad, FakeReleaseGate()))
         val before = registry.current()
         assertNotNull(before)
         assertEquals(0, registry.refresh())
@@ -206,7 +207,7 @@ class TrackerRegistryTest {
         val good = file(listOf(entry(1)))
         val registry = TrackerRegistry(
             contextWith { bundledText() },
-            IocDataManifest(FakeRemote(mapOf(TrackerRegistry.PATH to good))),
+            IocDataManifest(FakeRemote(mapOf(TrackerRegistry.PATH to good)), FakeReleaseGate()),
         )
         val before = registry.current()
         val accepted = registry.refresh()
@@ -220,7 +221,7 @@ class TrackerRegistryTest {
     fun `construction does not parse`() {
         var opened = 0
         val ctx = contextWith { opened++; error("boom") }
-        val registry = TrackerRegistry(ctx, IocDataManifest(FakeRemote(emptyMap())))
+        val registry = TrackerRegistry(ctx, IocDataManifest(FakeRemote(emptyMap()), FakeReleaseGate()))
         assertEquals(0, opened)
         assertEquals(RegistryState.LOADING, registry.state.value)
     }
@@ -230,7 +231,7 @@ class TrackerRegistryTest {
         val good = file(listOf(entry(1)))
         val registry = TrackerRegistry(
             contextWith { "version: 1\ntrackers: [" },
-            IocDataManifest(FakeRemote(mapOf(TrackerRegistry.PATH to good))),
+            IocDataManifest(FakeRemote(mapOf(TrackerRegistry.PATH to good)), FakeReleaseGate()),
         )
         assertEquals(RegistryState.LOADING, registry.state.value)
         assertNull(registry.current())
@@ -242,7 +243,8 @@ class TrackerRegistryTest {
 
     @Test
     fun `a bundled file that throws on open gives UNAVAILABLE`() {
-        val registry = TrackerRegistry(contextWith { error("boom") }, IocDataManifest(FakeRemote(emptyMap())))
+        val registry = TrackerRegistry(contextWith { error("boom") },
+            IocDataManifest(FakeRemote(emptyMap()), FakeReleaseGate()))
         assertNull(registry.current())
         assertEquals(RegistryState.UNAVAILABLE, registry.state.value)
     }
@@ -252,7 +254,7 @@ class TrackerRegistryTest {
         val good = file(listOf(entry(1)))
         val registry = TrackerRegistry(
             contextWith { "version: 1\ntrackers: [" },
-            IocDataManifest(FakeRemote(mapOf(TrackerRegistry.PATH to good))),
+            IocDataManifest(FakeRemote(mapOf(TrackerRegistry.PATH to good)), FakeReleaseGate()),
         )
         assertTrue(registry.refresh() > 0)
         assertNotNull(registry.current())
@@ -261,7 +263,8 @@ class TrackerRegistryTest {
 
     @Test
     fun `a good bundled file makes the registry available on first use`() {
-        val registry = TrackerRegistry(contextWith { bundledText() }, IocDataManifest(FakeRemote(emptyMap())))
+        val registry = TrackerRegistry(contextWith { bundledText() },
+            IocDataManifest(FakeRemote(emptyMap()), FakeReleaseGate()))
         assertEquals(RegistryState.LOADING, registry.state.value)
         assertNotNull(registry.current())
         assertEquals(RegistryState.AVAILABLE, registry.state.value)

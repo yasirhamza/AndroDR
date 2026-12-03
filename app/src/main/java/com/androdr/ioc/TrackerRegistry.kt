@@ -31,7 +31,7 @@ import javax.inject.Singleton
 @Singleton
 class TrackerRegistry @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val manifest: IocDataManifest = IocDataManifest(),
+    private val manifest: IocDataManifest,
 ) {
     private val set = AtomicReference<TrackerSet?>(null)
     private val bundledAttempted = Any()

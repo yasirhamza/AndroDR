@@ -89,6 +89,12 @@ internal val TAXONOMY_CONTRACT_TABLE: Map<String, ServiceContract> = linkedMapOf
             "unpatched_cve_count" to "Number of unpatched CVEs for this patch level",
             "unpatched_cves" to "List of CveEntity objects",
             "unpatched_cve_id" to "Comma-joined CVE IDs (derived field, not a constructor param)",
+            "intel_integrity_failure_ms" to
+                "Milliseconds the current integrity failure (invalid signature, rollback, or release " +
+                "mismatch) of a critical intel feed has been re-observed; 0 when there is none",
+            "intel_critical_failure_ms" to
+                "Milliseconds the current failure of any kind of a critical intel feed (SIGMA rules, " +
+                "curated IOCs) has been re-observed since its last success; 0 when there is none",
         ),
     ),
     "dns_monitor" to ServiceContract(

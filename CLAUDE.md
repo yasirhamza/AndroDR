@@ -117,16 +117,33 @@ pointer stays pinned until explicitly bumped. New rules added upstream by
 `app/src/main/res/raw/`. Bump the submodule when you need upstream schema
 changes (e.g., after the AI pipeline reveals a schema gap).
 
+**Signed release index (`release.json`) — the trust root since #238:** the app
+trusts default-repo content only through `release.json` + `release.json.sig`,
+signed by the owner's hardware key, with a rollback floor. The two manifests below
+are used only when their SHA-256 equals the signed entry, and for the default repo
+the rule file list is the signed `rules.sha256` (not `rules.txt`). Every failure
+fails closed and is recorded as a feed_health reason; how the reasons, the failure
+facts and androdr-114's thresholds fit together is in `docs/ARCHITECTURE.md` §4.3
+(single source). Operational rules:
+- **Every change to delivered content (a rule listed in `rules.txt`, an
+  `ioc-data/*.yml` file, either manifest) ends with the owner running the trusted
+  `sign-release.py` on the rules branch** (rules README, "Publishing"); an unsigned
+  or stale-signed change is refused on-device. **Agents never sign.**
+- The intel feeds' alarm policy (1 h integrity failure, 36 h any failure) lives in
+  androdr-114, not in Kotlin: the app only emits `intel_integrity_failure_ms` and
+  `intel_critical_failure_ms`.
+
 **Rule manifest integrity (`rules.sha256`) — keep it in sync:** The app fetches
 `rules.txt` + `rules.sha256` from `android-sigma-rules` main and, for the default
 repo, **fails closed**. A rule whose content hash doesn't match the manifest is
-dropped (this was always the case); and, both since #238, a rule listed in
-`rules.txt` but absent from the manifest is dropped, and a `rules.sha256` that is
-itself missing, unfetchable, or empty/corrupt causes **all** remote rules to be
-dropped rather than loaded unverified. (Custom rule URLs configured in settings
-stay lenient: they may ship no manifest.) A rule edited without regenerating `rules.sha256` is therefore
-*silently dropped on-device* with no error. Whenever you change a rule listed in
-`rules.txt`, regenerate the manifest:
+dropped; a rule listed in `rules.txt` but absent from the manifest is dropped; and
+a `rules.sha256` that is missing, unfetchable, empty/corrupt, or not the one the
+signed `release.json` names causes **all** remote rules to be dropped rather than
+loaded unverified. (Custom rule URLs configured in settings
+stay lenient: they may ship no manifest and no signature.) A rule edited without
+regenerating `rules.sha256` and re-signing is therefore *silently dropped
+on-device*. Whenever you change a rule listed in `rules.txt`, regenerate the
+manifest, then the owner signs:
 
 ```bash
 cd third-party/android-sigma-rules
@@ -143,7 +160,7 @@ merge; AndroDR's CI remains the second, independent guard via the pinned
 submodule.
 
 **IOC data manifest (`ioc-data.sha256`):** any edit to an `ioc-data/*.yml` file in
-the rules repo must regenerate `ioc-data.sha256`:
+the rules repo must regenerate `ioc-data.sha256`, then the owner signs:
 
 ```bash
 cd third-party/android-sigma-rules
@@ -154,9 +171,10 @@ Rules CI fails on a stale manifest. The app verifies it, fail-closed:
 `IocDataManifest` fetches `ioc-data.sha256` and uses a remote `ioc-data` file
 (`PublicRepoIocFeed`, `BrandImpersonationResolver`, `OemPrefixResolver`) only when
 its SHA-256 matches. A mismatched file, a file missing from the manifest, or a
-manifest that is missing, unfetchable or empty/corrupt means no remote `ioc-data`
-is used (bundled lists and mirror feeds still work), so an `ioc-data` edit without
-a regenerated manifest is silently dropped on-device. `IocDataManifestIntegrityTest`
+manifest that is missing, unfetchable, empty/corrupt or not the one the signed
+`release.json` names means no remote `ioc-data` is used (bundled lists and mirror
+feeds still work), so an `ioc-data` edit without a regenerated manifest and a fresh
+signature is silently dropped on-device. `IocDataManifestIntegrityTest`
 (AndroDR unit tests), the sibling of `RuleManifestIntegrityTest`, fails the build if
 the pinned submodule's `ioc-data.sha256` has drifted, hashing each file the way the
 device does (`ManifestVerifier.sha256` over UTF-8 text).
@@ -173,7 +191,31 @@ ordering; the AndroDR-side gates are `LogsourceTaxonomyCrossCheckTest` +
 1. Edit the rule YAML on an `android-sigma-rules` branch + regenerate `rules.sha256`
    (the manifest regen applies only when `rules.txt`-listed files change —
    taxonomy-only edits skip it).
-2. Bump the AndroDR submodule pointer to that branch commit in an AndroDR PR.
-3. Confirm `RuleManifestIntegrityTest` is green in AndroDR CI.
-4. Only then merge the `android-sigma-rules` branch to main.
-5. Re-point the submodule at the resulting main commit.
+2. Owner signs on the branch, before bumping the submodule: `sign-release.py`
+   after reviews pass, rebased on main (re-sign after any rebase). Skipped only
+   when no delivered content changed (e.g. taxonomy-only).
+3. Bump the AndroDR submodule pointer to that branch commit in an AndroDR PR.
+4. Confirm `RuleManifestIntegrityTest` and `ReleaseSignatureIntegrityTest` are
+   green in AndroDR CI.
+5. Only then merge the `android-sigma-rules` branch to main.
+6. Re-point the submodule at the resulting main commit. Release APKs bake the
+   rollback floor from the pin, so release builds refuse to run unless the pin
+   is on rules main: `release.yml` in CI, and locally the Gradle task
+   `verifyRulesPinOnMain`, which `assembleRelease` and `bundleRelease` depend on
+   (it fetches rules main, so a release build needs the network; there is no
+   bypass; debug builds are not gated).
+
+**Signed-release gates (#238):** run `./gradlew test detekt lintDebug` — `test`,
+not only `testDebugUnitTest`, because `RulesRepoEndpointReleaseTest` runs in the
+release unit tests. `ReleaseSignatureIntegrityTest` stays red after any rule or
+`ioc-data` change until the owner re-signs the rules branch; that is expected.
+
+**Debug builds and the battery:** a debug build whose submodule pin is on an
+unmerged, signed rules branch bakes a rollback floor newer than rules main, so
+against production it refuses main's release as `rollback_refused` (and raises
+androdr-114 after an hour). For the v1.0 battery, serve the pinned tree to the
+debug build through the debug-only loopback override instead (test-adversary
+README, "Signed intel releases"), and run the `intel_integrity` regression
+profile as part of the battery. A custom rule URL can no longer replace an
+existing rule id (it may only add new ones), so pointing Custom Rule URLs at a
+rules branch no longer tests edits to existing rules.

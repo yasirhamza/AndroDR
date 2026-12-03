@@ -1,0 +1,13 @@
+# Signed-release scenario (#238): release.json.sig missing (intel-release.py "unsigned").
+#
+# A signature that cannot be fetched is release_unreachable: an outage, not proof of tampering
+# (SignedReleaseVerifier; spec 5.6). The release still fails closed: no remote rules and no
+# remote ioc-data from this refresh.
+SUMMARY:
+== INTEL REFRESH STATUS (debug harness) ==
+intel refresh: sigma_remote_rules=0
+feed_health sigma_rules: last_error=release_unreachable
+feed_health public_repo_ioc: last_error=release_unreachable
+# Outage class, and the baseline refresh just succeeded, so the critical feeds are not stale:
+# androdr-114 must not fire.
+!~\[!!\] .*Threat intelligence could not be verified

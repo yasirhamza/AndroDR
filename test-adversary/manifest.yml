@@ -26,6 +26,10 @@ profiles:
     description: "Commercial surveillance / stalkerware"
     scenarios: [thetruthspy_stalkerware, andrmonitor_stalkerware, tispy_stalkerware, cocospy_stalkerware, mspy_stalkerware, eyezy_stalkerware, notification_listener_abuse]
 
+  intel_integrity:
+    description: "Signed intel releases (#238): tampered, unsigned, rolled-back and mismatched releases are refused"
+    scenarios: [intel_release_*]
+
   full:
     description: "All scenarios"
     scenarios: ["*"]
@@ -754,3 +758,74 @@ scenarios:
       - "[--]  Pegasus: DNS lookups not monitored (DNS monitoring was off; only lookups recorded earlier were checked)"
       - "Turn on DNS monitoring, use the phone as usual, then scan again."
       - "![OK]  Pegasus: not detected"
+
+  # ── Track 6: Signed intel releases (#238) ────────────────────────────────
+  # Regression mode only, one at a time (load/guided skip them), and best run last:
+  #   ./test-adversary/run.sh --no-pause --profile intel_integrity emulator-5554
+  # Each scenario serves a rules-repo tree from this host (intel-release.py builds it from the pinned
+  # submodule; adb reverse + the debug-only debug.androdr.rules_base_url property point the debug
+  # build at it), first the pinned release (a fresh success, as on an up-to-date phone), then the
+  # variant. The report is followed by the refresh's status lines: the remote rule count and each
+  # critical feed's feed_health reason. The androdr-114 finding is asserted from its [!!] line, since
+  # an untriggered check prints the same title under "Checks passed".
+  - id: intel_release_unsigned
+    track: 6
+    risk: medium
+    technique: T1554
+    tactic: persistence
+    # release.json.sig missing: the verifier cannot fetch it, so this is release_unreachable, an
+    # outage (spec 5.6), not tampering: fail closed, but no androdr-114 on the first occurrence.
+    description: "Unsigned release (signature missing): refused as unreachable, no integrity alarm"
+    source: intel_release
+    release: unsigned
+    tags: [android, integrity, signed-release]
+    expected_patterns:
+      - "feed_health sigma_rules: last_error=release_unreachable"
+      - "intel refresh: sigma_remote_rules=0"
+
+  - id: intel_release_tampered
+    track: 6
+    risk: high
+    technique: T1554
+    tactic: persistence
+    # Fails closed at once; the androdr-114 alarm waits for a 1 h run, because per-file CDN skew
+    # after a real publish (new release.json, old .sig) looks the same on its first occurrence.
+    description: "Tampered release (one byte of release.json changed): refused, no androdr-114 on the first occurrence"
+    source: intel_release
+    release: tampered
+    tags: [android, integrity, signed-release]
+    expected_patterns:
+      - "feed_health sigma_rules: last_error=signature_invalid"
+      - "!~\\[!!\\] .*Threat intelligence could not be verified"
+
+  - id: intel_release_rollback
+    track: 6
+    risk: high
+    technique: T1554
+    tactic: persistence
+    # The rules repo's first signed release (ed930cc, version 1796223551), validly signed but below
+    # the build floor (fixtures/intel/rollback; AdversaryRollbackFixtureTest pins both facts).
+    # Fails closed at once; the alarm waits for a 1 h run (a stale CDN edge can serve the older
+    # signed index after a restart, so a first occurrence is not proof of replay).
+    description: "Rolled-back release (older, validly signed): refused, no androdr-114 on the first occurrence"
+    source: intel_release
+    release: rollback
+    tags: [android, integrity, signed-release]
+    expected_patterns:
+      - "feed_health sigma_rules: last_error=rollback_refused"
+      - "!~\\[!!\\] .*Threat intelligence could not be verified"
+
+  - id: intel_release_mismatch
+    track: 6
+    risk: medium
+    technique: T1554
+    tactic: persistence
+    # rules.sha256 differs from the signed hash: normal for minutes after a real publish. Like every
+    # integrity reason it escalates only after a 1 h run; a first occurrence fails closed without the finding.
+    description: "Mismatched manifest: rules refused, no androdr-114 on the first occurrence"
+    source: intel_release
+    release: mismatch
+    tags: [android, integrity, signed-release]
+    expected_patterns:
+      - "feed_health sigma_rules: last_error=release_mismatch"
+      - "feed_health public_repo_ioc: last_error=none"

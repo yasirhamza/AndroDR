@@ -50,6 +50,22 @@ jobs:
         with:
           fetch-depth: 0
           submodules: true
+      - name: Require the rules submodule pin to be on rules main
+        # The build bakes MIN_RELEASE_VERSION (the rollback floor) from the pinned
+        # submodule's signed release.json. A pin on an unmerged rules branch could bake a
+        # floor from a release that never reaches main (abandoned or re-signed after a
+        # rebase), and every install of this APK would then refuse main's real releases.
+        # Safe ordering (CLAUDE.md): merge the rules branch, re-point the submodule at the
+        # resulting main commit, and only then build a release.
+        run: |
+          set -euo pipefail
+          sub=third-party/android-sigma-rules
+          git -C "$sub" fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git -C "$sub" merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Submodule $sub is pinned at $(git -C "$sub" rev-parse HEAD), which is not on rules main. Release builds bake the rollback floor from the pinned signed release, so they may only be built from a pin on main: merge the rules PR, re-point the submodule at the main commit, then release (CLAUDE.md safe ordering)."
+            exit 1
+          fi
+          echo "Submodule pin $(git -C "$sub" rev-parse --short HEAD) is on rules main."
       - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4.8.0
         with:
           java-version: '21'

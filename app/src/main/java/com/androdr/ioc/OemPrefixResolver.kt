@@ -37,7 +37,7 @@ import javax.inject.Singleton
 @Singleton
 class OemPrefixResolver @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val manifest: IocDataManifest = IocDataManifest(),
+    private val manifest: IocDataManifest,
 ) {
 
     private val data = AtomicReference<ParsedOemData>(loadBundledData())

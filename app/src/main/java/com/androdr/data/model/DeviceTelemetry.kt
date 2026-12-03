@@ -14,6 +14,8 @@ data class DeviceTelemetry(
     val wifiAdbEnabled: Boolean = false,
     val unpatchedCveCount: Int = 0,
     val unpatchedCves: List<CveEntity> = emptyList(),
+    val intelIntegrityFailureMs: Long = 0L,
+    val intelCriticalFailureMs: Long = 0L,
     val source: TelemetrySource,
 ) {
     fun toFieldMap(): Map<String, Any?> {
@@ -35,7 +37,9 @@ data class DeviceTelemetry(
             // Plain maps, never CveEntity: a field map holds only what CanonicalJson stores, so the
             // stored record reads back exactly as evaluated (ruling R21).
             "unpatched_cves" to unpatchedCves.map { it.toCveFieldMap() },
-            "unpatched_cve_id" to cveIdString
+            "unpatched_cve_id" to cveIdString,
+            "intel_integrity_failure_ms" to intelIntegrityFailureMs,
+            "intel_critical_failure_ms" to intelCriticalFailureMs,
         )
     }
 }

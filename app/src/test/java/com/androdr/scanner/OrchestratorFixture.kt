@@ -77,7 +77,11 @@ internal class OrchestratorFixture(
         // initRuleEngine reloads the rules (bundled: none under a mock context, then the feed's), so
         // the feed serves whatever rules a real [engine] was given.
         val rules = engine.getRules()
-        coEvery { sigmaRuleFeed.fetch() } returns rules
+        coEvery { sigmaRuleFeed.fetch() } returns SigmaRuleFeed.RemoteRules(
+            default = SigmaRuleFeed.RuleSet(rules, emptyList()).takeIf { rules.isNotEmpty() },
+            custom = SigmaRuleFeed.RuleSet(emptyList(), emptyList()),
+            release = com.androdr.integrity.ReleaseCheck(null, null),
+        )
     }
 
     val orchestrator: ScanOrchestrator by lazy {

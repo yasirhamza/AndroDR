@@ -4,10 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.db.IndicatorDao
 import com.androdr.data.repo.CveRepository
 import com.androdr.ioc.IndicatorResolver
 import com.androdr.ioc.IndicatorUpdater
+import com.androdr.ioc.IntelRefresher
 import com.androdr.ioc.KnownAppUpdater
 import com.androdr.reporting.ReportExporter
 import com.androdr.scanner.ScanOrchestrator
@@ -34,15 +36,20 @@ class ScanBroadcastReceiver : BroadcastReceiver() {
     @Inject lateinit var reportExporter: ReportExporter
     @Inject lateinit var indicatorDao: IndicatorDao
     @Inject lateinit var indicatorResolver: IndicatorResolver
+    @Inject lateinit var intelRefresher: IntelRefresher
+    @Inject lateinit var feedHealthDao: FeedHealthDao
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        if (action != ACTION_SCAN && action != ACTION_UPDATE && action != AdversarySeed.ACTION_SEED_CERT) return
+        if (action !in HANDLED_ACTIONS) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (action == AdversarySeed.ACTION_SEED_CERT) {
                     seedCert(intent.getStringExtra(AdversarySeed.EXTRA_CERT_HASH))
+                } else if (action == AdversaryIntel.ACTION_REFRESH_INTEL) {
+                    val outDir = context.getExternalFilesDir(null) ?: return@launch
+                    refreshIntel(File(outDir, AdversaryIntel.FILE_NAME))
                 } else if (action == ACTION_UPDATE) {
                     doUpdate()
                     Log.i(TAG, "Update complete")
@@ -79,14 +86,25 @@ class ScanBroadcastReceiver : BroadcastReceiver() {
         Log.i(TAG, AdversarySeed.LOG_SEEDED)
     }
 
+    /**
+     * The full IntelRefresher run a phone does (feed_health recorded, floor committed), then the
+     * status file run.sh's signed-release scenarios assert on. The file is written last, so its
+     * presence means the refresh finished.
+     */
+    private suspend fun refreshIntel(out: File) {
+        val report = intelRefresher.refreshAll()
+        val lines = AdversaryIntel.statusLines(report.sigmaRemoteRules, feedHealthDao.getAll())
+        out.writeText(lines.joinToString("\n", postfix = "\n"))
+        Log.i(TAG, "Intel refresh complete")
+    }
+
     @Suppress("TooGenericExceptionCaught")
     private suspend fun doUpdate() = coroutineScope {
         val a = async { indicatorUpdater.update() }
         val b = async { knownAppUpdater.update() }
         a.await(); b.await()
         try {
-            val remote = sigmaRuleFeed.fetch()
-            if (remote.isNotEmpty()) sigmaRuleEngine.setRemoteRules(remote, sigmaRuleFeed.lastRejected)
+            sigmaRuleEngine.setRemoteRules(sigmaRuleFeed.fetch())
         } catch (_: Exception) {}
         cveRepository.refresh()
         Log.i(TAG, "CVE DB: ${cveRepository.getActivelyExploitedCount()} actively exploited CVEs loaded")
@@ -96,5 +114,7 @@ class ScanBroadcastReceiver : BroadcastReceiver() {
         private const val TAG = "ScanBroadcastReceiver"
         private const val ACTION_SCAN = "com.androdr.ACTION_SCAN"
         private const val ACTION_UPDATE = "com.androdr.ACTION_UPDATE"
+        private val HANDLED_ACTIONS =
+            setOf(ACTION_SCAN, ACTION_UPDATE, AdversarySeed.ACTION_SEED_CERT, AdversaryIntel.ACTION_REFRESH_INTEL)
     }
 }

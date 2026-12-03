@@ -25,7 +25,7 @@ class UsageStatsScannerTest {
         val yamlStream = javaClass.classLoader!!
             .getResourceAsStream("raw/known_oem_prefixes.yml")!!
         every { resources.openRawResource(R.raw.known_oem_prefixes) } returns yamlStream
-        oemPrefixResolver = OemPrefixResolver(oemContext)
+        oemPrefixResolver = OemPrefixResolver(oemContext, com.androdr.integrity.offlineIocManifest())
     }
 
     @Test

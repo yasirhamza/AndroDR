@@ -62,7 +62,7 @@ class AppScannerTelemetryTest {
         val yamlStream = javaClass.classLoader!!
             .getResourceAsStream("raw/known_oem_prefixes.yml")!!
         every { resources.openRawResource(R.raw.known_oem_prefixes) } returns yamlStream
-        oemPrefixResolver = OemPrefixResolver(oemContext)
+        oemPrefixResolver = OemPrefixResolver(oemContext, com.androdr.integrity.offlineIocManifest())
 
         every { context.packageManager } returns pm
         every { knownAppResolver.lookup(any()) } returns null

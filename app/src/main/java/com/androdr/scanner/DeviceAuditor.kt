@@ -6,10 +6,16 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.model.DeviceTelemetry
 import com.androdr.data.model.TelemetrySource
 import com.androdr.data.repo.CveRepository
+import com.androdr.integrity.FailureRun
+import com.androdr.integrity.FailureRunTracker
+import com.androdr.integrity.IntegrityStatus
+import com.androdr.ioc.FeedHealthRecorder
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -21,8 +27,29 @@ import javax.inject.Singleton
 @Singleton
 class DeviceAuditor @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val cveRepository: CveRepository
+    private val cveRepository: CveRepository,
+    private val feedHealthDao: FeedHealthDao,
+    private val runTracker: FailureRunTracker,
 ) {
+    /**
+     * The `intel_*` facts (#245, #238): how long the critical feeds' current integrity-class and
+     * any-kind failure runs have been re-observed ([IntegrityStatus.facts]). Thresholds are
+     * androdr-114's. A read failure degrades to zeros (logged) rather than aborting the audit.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    internal suspend fun collectIntelFields(): IntegrityStatus.Facts = try {
+        val critical = FeedHealthRecorder.CRITICAL_FEEDS
+        IntegrityStatus.facts(
+            feedHealthDao.getAll(),
+            integritySince = runTracker.sinceFor(FailureRun.INTEGRITY, critical),
+            failureSince = runTracker.sinceFor(FailureRun.ANY, critical),
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "collectIntelFields: feed health read failed: ${e.message}")
+        IntegrityStatus.Facts()
+    }
 
     private companion object {
         private const val TAG = "DeviceAuditor"
@@ -105,6 +132,8 @@ class DeviceAuditor @Inject constructor(
 
         val screenLockEnabled = !noScreenLock
 
+        val intel = collectIntelFields()
+
         // Single telemetry record with all device posture fields — SIGMA rules
         // evaluate against this one record, each rule matching its own field(s).
         listOf(DeviceTelemetry(
@@ -120,6 +149,8 @@ class DeviceAuditor @Inject constructor(
             wifiAdbEnabled = wifiAdbEnabled,
             unpatchedCveCount = unpatchedCves.size,
             unpatchedCves = unpatchedCves,
+            intelIntegrityFailureMs = intel.integrityFailureMs,
+            intelCriticalFailureMs = intel.criticalFailureMs,
             source = TelemetrySource.LIVE_SCAN,
         ))
     }

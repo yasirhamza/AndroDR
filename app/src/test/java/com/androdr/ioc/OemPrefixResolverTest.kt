@@ -36,7 +36,7 @@ class OemPrefixResolverTest {
         val yamlStream = javaClass.classLoader!!
             .getResourceAsStream("raw/known_oem_prefixes.yml")!!
         every { resources.openRawResource(R.raw.known_oem_prefixes) } returns yamlStream
-        resolver = OemPrefixResolver(context)
+        resolver = OemPrefixResolver(context, com.androdr.integrity.offlineIocManifest())
     }
 
     private fun resolverFromYaml(yaml: String): OemPrefixResolver {
@@ -45,7 +45,7 @@ class OemPrefixResolverTest {
         every { ctx.resources } returns res
         every { res.openRawResource(R.raw.known_oem_prefixes) } returns
             yaml.byteInputStream()
-        return OemPrefixResolver(ctx)
+        return OemPrefixResolver(ctx, com.androdr.integrity.offlineIocManifest())
     }
 
     private val syntheticYaml = """

@@ -11,9 +11,9 @@ import java.security.MessageDigest
 /**
  * Build-time guard against rule-feed integrity drift.
  *
- * The app fetches `rules.txt` + `rules.sha256` from the android-sigma-rules repo
+ * The app fetches the signed `rules.sha256` from the android-sigma-rules repo, loads the files it lists,
  * and skips any rule whose content hash does not match the manifest
- * (`SigmaRuleFeed.fetchFromRepo`). If a rule YAML is edited without regenerating
+ * (`SigmaRuleFeed.fetchDefault`). If a rule YAML is edited without regenerating
  * `rules.sha256`, the integrity check fails silently on-device and that rule is
  * dropped — degrading detection with no build-time signal.
  *

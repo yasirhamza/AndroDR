@@ -1,7 +1,9 @@
 package com.androdr.scanner
 
 import android.content.Context
+import com.androdr.data.db.FeedHealthDao
 import com.androdr.data.repo.CveRepository
+import com.androdr.integrity.FailureRunTracker
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,7 +20,9 @@ class DeviceAuditorBootStateTest {
 
     private val auditor = DeviceAuditor(
         context = mockk<Context>(relaxed = true),
-        cveRepository = mockk<CveRepository>(relaxed = true)
+        cveRepository = mockk<CveRepository>(relaxed = true),
+        feedHealthDao = mockk<FeedHealthDao>(relaxed = true),
+        runTracker = mockk<FailureRunTracker>(relaxed = true)
     )
 
     @Test

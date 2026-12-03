@@ -1,0 +1,29 @@
+# Fixture for androdr-114: stale or unverifiable threat intelligence (AndroDR #245, #238).
+# The app emits facts (milliseconds a critical feed's current failure run has been re-observed);
+# the rule fires on >= 1 h of integrity-class failure or >= 36 h of failure of any kind.
+rule_file: sigma_androdr_114_intel_integrity.yml
+service: device_auditor
+
+true_positives:
+  # integrity branch: an integrity failure re-observed an hour after it began
+  - intel_integrity_failure_ms: 3600000
+    intel_critical_failure_ms: 3600000
+  # any-failure branch: 36 h of failed refreshes (e.g. outage, or tampering alternating with drops)
+  - intel_integrity_failure_ms: 0
+    intel_critical_failure_ms: 129600000
+  - intel_integrity_failure_ms: 7200000
+    intel_critical_failure_ms: 172800000
+
+true_negatives:
+  # healthy
+  - intel_integrity_failure_ms: 0
+    intel_critical_failure_ms: 0
+  # three integrity failures minutes apart (post-publish CDN skew): 4 minutes re-observed
+  - intel_integrity_failure_ms: 240000
+    intel_critical_failure_ms: 240000
+  # fresh install whose first refresh failed: a single observation is 0 ms
+  - intel_integrity_failure_ms: 0
+    intel_critical_failure_ms: 0
+  # just under each threshold
+  - intel_integrity_failure_ms: 3599999
+    intel_critical_failure_ms: 129599999

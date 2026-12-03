@@ -112,4 +112,66 @@ class SigmaRuleEngineTest {
 
         assertEquals(emptyList<SigmaRuleFeed.RejectedRuleFile>(), engine.rejectedRemoteRules())
     }
+
+    // -- #238: default-repo and custom-URL rules are kept apart ------------------
+
+    private val verified = com.androdr.integrity.ReleaseCheck(null, null)
+    private val refused =
+        com.androdr.integrity.ReleaseCheck(com.androdr.integrity.IntegrityReason.SIGNATURE_INVALID, null)
+
+    private fun fetched(
+        default: List<SigmaRule>?,
+        custom: List<SigmaRule> = emptyList(),
+        defaultRejected: List<SigmaRuleFeed.RejectedRuleFile> = emptyList(),
+        release: com.androdr.integrity.ReleaseCheck = verified,
+    ) = SigmaRuleFeed.RemoteRules(
+        default = default?.let { SigmaRuleFeed.RuleSet(it, defaultRejected) },
+        custom = SigmaRuleFeed.RuleSet(custom, emptyList()),
+        release = release,
+    )
+
+    @Test
+    fun `a refused default repo keeps the last verified default rules even when custom URLs return rules`() {
+        engine.setRemoteRules(fetched(default = listOf(rule("androdr-070", "Default 070"))))
+
+        engine.setRemoteRules(fetched(default = null, custom = listOf(rule("custom-1")), release = refused))
+
+        val ids = engine.getRules().map { it.id }
+        assertEquals(listOf("androdr-070", "custom-1"), ids)
+    }
+
+    @Test
+    fun `a refused default repo keeps the rejections of the last verified default set`() {
+        val rejected = listOf(SigmaRuleFeed.RejectedRuleFile("x.yml", "androdr-950", "unknown field"))
+        engine.setRemoteRules(fetched(default = listOf(rule("androdr-070")), defaultRejected = rejected))
+
+        engine.setRemoteRules(fetched(default = null, custom = listOf(rule("custom-1")), release = refused))
+
+        assertEquals(rejected, engine.rejectedRemoteRules())
+    }
+
+    @Test
+    fun `custom rules cannot replace bundled or default-repo rule ids`() {
+        setBundledRulesDirectly(listOf(rule("androdr-011", "Bundled 011")))
+
+        engine.setRemoteRules(fetched(
+            default = listOf(rule("androdr-070", "Default 070")),
+            custom = listOf(rule("androdr-011", "Custom 011"), rule("androdr-070", "Custom 070"), rule("custom-1")),
+        ))
+
+        val rules = engine.getRules()
+        assertEquals("Bundled 011", rules.single { it.id == "androdr-011" }.title)
+        assertEquals("Default 070", rules.single { it.id == "androdr-070" }.title)
+        assertEquals(listOf("androdr-011", "androdr-070", "custom-1"), rules.map { it.id })
+    }
+
+    @Test
+    fun `a fetch with no default rules and no custom rules changes nothing`() {
+        engine.setRemoteRules(fetched(default = listOf(rule("androdr-070")), custom = listOf(rule("custom-1"))))
+
+        engine.setRemoteRules(fetched(default = null, release = refused))
+
+        assertEquals(listOf("androdr-070", "custom-1"), engine.getRules().map { it.id })
+        assertTrue(engine.hasRemoteRules())
+    }
 }
