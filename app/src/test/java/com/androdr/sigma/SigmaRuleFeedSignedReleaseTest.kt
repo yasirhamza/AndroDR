@@ -147,10 +147,26 @@ class SigmaRuleFeedSignedReleaseTest {
     }
 
     @Test
-    fun `a signed rule file that cannot be fetched is release_mismatch, and the rest still load`() = runBlocking {
+    fun `a signed rule file that cannot be fetched is release_unreachable, and the rest still load`() = runBlocking {
         val gate = gateFor(twoRulesSha)
         val fetched =
             feed(gate, extra = mapOf("${base}rules.sha256" to twoRulesSha, "${base}b.yml" to null)).fetch()
+        assertEquals(listOf("androdr-901"), fetched.default?.rules?.map { it.id })
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null), fetched.release)
+    }
+
+    @Test
+    fun `one unfetched and one wrong-body signed rule file is release_mismatch`() = runBlocking {
+        val threeSha = twoRulesSha + "${ManifestVerifier.sha256(rule("androdr-905"))}  c.yml\n"
+        val gate = gateFor(threeSha)
+        val fetched = feed(
+            gate,
+            extra = mapOf(
+                "${base}rules.sha256" to threeSha,
+                "${base}b.yml" to null,
+                "${base}c.yml" to rule("androdr-666"),
+            ),
+        ).fetch()
         assertEquals(listOf("androdr-901"), fetched.default?.rules?.map { it.id })
         assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), fetched.release)
     }

@@ -107,9 +107,11 @@ class SigmaRuleFeed(
     /**
      * The default repo under a verified [release]. The rule file list is the keys of the signed
      * `rules.sha256`; the unsigned `rules.txt` is never read here, so it cannot strip a rule. Every
-     * listed file must be fetched (the fetcher returns null for an oversized or unreadable body),
-     * match, and parse as a rule: one that does not makes the whole fetch
-     * [IntegrityReason.RELEASE_MISMATCH] (the files that did verify still load). A rule the parser
+     * listed file must be fetched, match, and parse as a rule (the files that did verify still load).
+     * A body that never arrived (the fetcher returns null for an unreadable or oversized body, which
+     * is indistinguishable, or throws) makes the fetch [IntegrityReason.RELEASE_UNREACHABLE]; a body
+     * that arrived but mismatches or is not a rule makes it [IntegrityReason.RELEASE_MISMATCH],
+     * which wins when both happen. A rule the parser
      * refuses as newer than this build is a #288 rejection, not a mismatch.
      */
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
@@ -134,12 +136,14 @@ class SigmaRuleFeed(
                 textFetcher.get("$baseUrl$file")?.let { file to it } ?: null.also { unfetched += file }
             }
             val loaded = loadRuleFiles(fetched, expectedHashes, requireManifest = true)
-            if (unfetched.isEmpty() && loaded.skipped == 0 && loaded.notRules == 0) {
+            val bad = loaded.skipped > 0 || loaded.notRules > 0
+            if (unfetched.isEmpty() && !bad) {
                 loaded
             } else {
+                val reason = if (bad) IntegrityReason.RELEASE_MISMATCH else IntegrityReason.RELEASE_UNREACHABLE
                 Log.e(TAG, "Signed rule files failed: ${unfetched.size} unfetchable (incl. oversized), " +
-                    "${loaded.skipped} hash mismatch, ${loaded.notRules} not a rule - release_mismatch")
-                loaded.copy(integrity = IntegrityReason.RELEASE_MISMATCH)
+                    "${loaded.skipped} hash mismatch, ${loaded.notRules} not a rule - $reason")
+                loaded.copy(integrity = reason)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch default rules: ${e.message}")

@@ -47,9 +47,11 @@ class CappedRemoteText(private val maxBytes: Int) : RemoteText {
  * index ([ReleaseGate]); a refused release or a mismatch yields no hashes at all. The cache is
  * valid only together with the index it was checked against.
  *
- * A manifest-listed file that cannot be fetched or does not match is remembered until
- * [resetFileFailures] (IntelRefresher calls it as each refresh starts), and makes [releaseCheck]
- * [IntegrityReason.RELEASE_MISMATCH]: the signed release promised that file.
+ * A manifest-listed file is remembered until [resetFileFailures] (IntelRefresher calls it as each
+ * refresh starts) when it fails, and the failure kind decides [releaseCheck]: a body that never
+ * arrived (fetch returned null or threw; the size cap is indistinguishable) is
+ * [IntegrityReason.RELEASE_UNREACHABLE]; a body that arrived but mismatches its hash or exceeds
+ * `maxChars` is [IntegrityReason.RELEASE_MISMATCH]. Both in one refresh: mismatch wins.
  */
 @Singleton
 class IocDataManifest(
@@ -63,42 +65,53 @@ class IocDataManifest(
     private var cached: Map<String, String>? = null
     private var cachedIndex: ReleaseIndex? = null
     private var cachedAt = 0L
-    private val fileFailures: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val unreachableFiles: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val mismatchedFiles: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /**
      * Evaluates the release and manifest now (cache-aware, like [verified]) and returns that
      * evaluation's own [ReleaseCheck], which a concurrent evaluation cannot overwrite. A verified
-     * release still reports [IntegrityReason.RELEASE_MISMATCH] when a manifest-listed file failed
-     * since the last [resetFileFailures].
+     * release still reports [IntegrityReason.RELEASE_MISMATCH] when a manifest-listed body arrived
+     * but failed verification since the last [resetFileFailures], else
+     * [IntegrityReason.RELEASE_UNREACHABLE] when one never arrived.
      */
     suspend fun releaseCheck(): ReleaseCheck {
         val check = evaluate().second
-        if (check.reason != null || fileFailures.isEmpty()) return check
-        Log.e(TAG, "${fileFailures.size} signed ioc-data file(s) failed verification this refresh - release_mismatch")
-        return ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null)
+        val failure = when {
+            check.reason != null -> null
+            mismatchedFiles.isNotEmpty() -> IntegrityReason.RELEASE_MISMATCH
+            unreachableFiles.isNotEmpty() -> IntegrityReason.RELEASE_UNREACHABLE
+            else -> null
+        } ?: return check
+        Log.e(TAG, "signed ioc-data file failures: ${mismatchedFiles.size} mismatch, " +
+            "${unreachableFiles.size} unreachable - $failure")
+        return ReleaseCheck(failure, null)
     }
 
     /** Forgets the per-file failures recorded by [verified]; called as each refresh starts. */
-    fun resetFileFailures() = fileFailures.clear()
+    fun resetFileFailures() {
+        unreachableFiles.clear()
+        mismatchedFiles.clear()
+    }
 
     /**
      * [path] is repo-relative, e.g. `ioc-data/c2-domains.yml`. Null = unusable, keep last good data.
-     * A manifest-listed [path] that yields no usable body (fetch failed or threw, too large, hash
-     * mismatch) is recorded for [releaseCheck].
+     * A manifest-listed [path] that yields no usable body is recorded for [releaseCheck]: unreachable if
+     * no body arrived (fetch failed or threw), mismatch if one arrived but was too large or did not match.
      */
     suspend fun verified(path: String, maxChars: Int = Int.MAX_VALUE): String? {
         val expected = expectedHash(path) ?: return null
-        val body = fetchBody(path) ?: return null.also { fileFailures += path }
+        val body = fetchBody(path) ?: return null.also { unreachableFiles += path }
         val actual = ManifestVerifier.sha256(body)
         return when {
             body.length > maxChars -> {
                 Log.w(TAG, "$path too large: ${body.length} chars, limit $maxChars")
-                fileFailures += path
+                mismatchedFiles += path
                 null
             }
             !actual.equals(expected, ignoreCase = true) -> {
                 Log.e(TAG, "Integrity check FAILED for $path: expected=$expected actual=$actual - skipping")
-                fileFailures += path
+                mismatchedFiles += path
                 null
             }
             else -> body

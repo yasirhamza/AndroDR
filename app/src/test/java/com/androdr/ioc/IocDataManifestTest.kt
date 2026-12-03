@@ -217,17 +217,17 @@ class IocDataManifestTest {
         assertEquals(1, remote.calls.count { it.endsWith("ioc-data.sha256") })
     }
 
-    // A manifest-listed file that fails verification during a refresh is a release mismatch (#238)
+    // A listed file whose body never arrives is release_unreachable; one that arrives bad is release_mismatch (#238)
 
     @Test
-    fun `a listed file that cannot be fetched makes releaseCheck release_mismatch until the next refresh`() =
+    fun `a listed file that cannot be fetched makes releaseCheck release_unreachable until the next refresh`() =
         runBlocking {
             val remote = FakeRemote(mapOf(path to "a: 1"))
             remote.remove(path)
             val m = IocDataManifest(remote, FakeReleaseGate())
             m.resetFileFailures()
             assertNull(m.verified(path))
-            assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.releaseCheck())
+            assertEquals(ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null), m.releaseCheck())
 
             m.resetFileFailures()
             assertEquals(ReleaseCheck(null, FakeReleaseGate.DEFAULT_INDEX), m.releaseCheck())
@@ -274,7 +274,7 @@ class IocDataManifestTest {
     }
 
     @Test
-    fun `a fetch that throws for a listed file makes releaseCheck release_mismatch`() = runBlocking {
+    fun `a fetch that throws for a listed file makes releaseCheck release_unreachable`() = runBlocking {
         val files = mapOf(path to "a: 1")
         val manifest = FakeRemote.manifestFor(files)
         val remote = RemoteText { url ->
@@ -283,6 +283,27 @@ class IocDataManifestTest {
         val m = IocDataManifest(remote, FakeReleaseGate())
         m.resetFileFailures()
         assertNull(m.verified(path))
-        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.releaseCheck())
+        assertEquals(ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null), m.releaseCheck())
     }
+
+    @Test
+    fun `a mismatch and an unreachable file in one refresh is release_mismatch, and reset clears both`() =
+        runBlocking {
+            val other = "ioc-data/other.yml"
+            val remote = FakeRemote(mapOf(path to "a: 1", other to "b: 1"))
+            remote.set(path, "a: 2")
+            remote.remove(other)
+            val m = IocDataManifest(remote, FakeReleaseGate())
+            m.resetFileFailures()
+            assertNull(m.verified(other))
+            assertEquals(ReleaseCheck(IntegrityReason.RELEASE_UNREACHABLE, null), m.releaseCheck())
+            assertNull(m.verified(path))
+            assertEquals(ReleaseCheck(IntegrityReason.RELEASE_MISMATCH, null), m.releaseCheck())
+
+            m.resetFileFailures()
+            assertEquals(ReleaseCheck(null, FakeReleaseGate.DEFAULT_INDEX), m.releaseCheck())
+            assertNull(m.verified(other))
+            m.resetFileFailures()
+            assertEquals(ReleaseCheck(null, FakeReleaseGate.DEFAULT_INDEX), m.releaseCheck())
+        }
 }

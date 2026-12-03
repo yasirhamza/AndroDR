@@ -265,13 +265,19 @@ the APK was built.
   It is not: blocking the network is visible as staleness, while a shortened
   `rules.txt` silently strips chosen rules on a feed that still reports
   success, and so can roll individual rules back.)*
-- Every file the signed manifest lists must be fetched and match. One that is
-  unfetchable or hash-mismatched makes the feed's check `release_mismatch`;
-  the files that did verify still load, but the feed is not a success and the
-  floor is not raised. The same holds for `ioc-data`: a manifest-listed file
-  that fails `IocDataManifest.verified` in any consumer during a refresh makes
-  the `public_repo_ioc` check `release_mismatch` (failures are reset as each
-  refresh starts).
+- Every file the signed manifest lists must be fetched and match. One whose
+  body never arrived (the fetcher returned null or threw; the size cap is
+  indistinguishable from a transport failure) makes the feed's check
+  `release_unreachable`: a transport failure is an outage, not an attack
+  signal. One whose body arrived but hash-mismatches, is not a rule, or (for
+  `ioc-data`) exceeds `maxChars` makes it `release_mismatch`, which wins when
+  both happen in one refresh. The files that did verify still load, but the
+  feed is not a success and the floor is not raised. The same holds for
+  `ioc-data`: `IocDataManifest.verified` records each failure by kind in any
+  consumer during a refresh, and `releaseCheck` reports it on the
+  `public_repo_ioc` check (failures are reset as each refresh starts).
+  *(Corrected 2026-12-03: an earlier ruling made an unfetchable listed file
+  `release_mismatch`; owner residual I1 reclassified it as unreachable.)*
 
 ### 5.6 Visibility (G6, folds in #245)
 
@@ -280,9 +286,10 @@ the APK was built.
   - **Integrity class:** `signature_invalid` (bad or unparseable signature,
     unknown key, missing UV flag, wrong namespace or format),
     `rollback_refused` (`version < floor`), `release_mismatch` (a manifest's
-    hash differs from the signed index).
-  - **Outage class, normal staleness rules:** `release_unreachable` (index or
-    signature not fetchable).
+    hash differs from the signed index, or a listed file's body arrived and
+    failed verification).
+  - **Outage class, normal staleness rules:** `release_unreachable` (index,
+    signature, manifest or a listed file's body not fetchable).
 - Every refusal fails closed immediately. Only the *alarm* waits, and its
   policy lives in the rule, not the app (revised 2026-12-02, final review:
   "emit facts, put policy in the rule"). The app emits two facts on the
