@@ -359,6 +359,9 @@ intel_refresh() {
     local out="$1" remote="/sdcard/Android/data/com.androdr.debug/files/$INTEL_FILE" waited=0
     $ADB shell rm -f "$remote" </dev/null 2>/dev/null || true
     $ADB shell am force-stop com.androdr.debug </dev/null 2>/dev/null || true
+    # The receiver releases this broadcast before the refresh (a slow phone's refresh outlasts the
+    # 60 s broadcast limit), so the app must be in the foreground to keep running until it finishes.
+    $ADB shell am start -W -n com.androdr.debug/com.androdr.MainActivity </dev/null >/dev/null 2>&1 || true
     # 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES: a force-stopped app gets no broadcast without it.
     $ADB shell am broadcast -f 0x20 -a "$INTEL_ACTION" -n com.androdr.debug/com.androdr.debug.ScanBroadcastReceiver </dev/null >/dev/null 2>&1
     while [ $waited -lt $INTEL_REFRESH_TIMEOUT ]; do

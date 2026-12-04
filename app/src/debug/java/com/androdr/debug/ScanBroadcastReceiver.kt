@@ -42,7 +42,8 @@ class ScanBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action !in HANDLED_ACTIONS) return
-        val pending = goAsync()
+        // Null for the intel refresh, which outlasts the broadcast time limit (see holdsBroadcast).
+        val pending = if (AdversaryIntel.holdsBroadcast(action)) goAsync() else null
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (action == AdversarySeed.ACTION_SEED_CERT) {
@@ -65,7 +66,7 @@ class ScanBroadcastReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e(TAG, "$action failed", e)
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }

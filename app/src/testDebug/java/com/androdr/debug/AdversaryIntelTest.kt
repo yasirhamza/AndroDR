@@ -3,6 +3,8 @@ package com.androdr.debug
 import com.androdr.data.model.FeedHealth
 import com.androdr.ioc.FeedHealthRecorder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The status lines the adversary harness's signed-release scenarios assert on (#238). */
@@ -37,5 +39,16 @@ class AdversaryIntelTest {
             ),
             AdversaryIntel.statusLines(42, emptyList()),
         )
+    }
+
+    // A full refresh takes over 60 s on a slow phone (SM-F916B); a receiver holding goAsync() that
+    // long is killed for a broadcast ANR and the harness never sees the status file.
+    @Test fun `the intel refresh does not hold its broadcast open`() {
+        assertFalse(AdversaryIntel.holdsBroadcast(AdversaryIntel.ACTION_REFRESH_INTEL))
+    }
+
+    @Test fun `other debug actions still hold their broadcast open`() {
+        assertTrue(AdversaryIntel.holdsBroadcast("com.androdr.ACTION_SCAN"))
+        assertTrue(AdversaryIntel.holdsBroadcast(AdversarySeed.ACTION_SEED_CERT))
     }
 }
