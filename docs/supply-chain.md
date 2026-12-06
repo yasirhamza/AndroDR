@@ -12,7 +12,7 @@ maintainer takeovers, typosquats) don't appear in vulnerability databases
 at all. Each layer below exists to make one class of those attacks either
 evident or blocking.
 
-## The six layers
+## The seven layers
 
 | # | Layer | Mechanism | Where |
 |---|-------|-----------|-------|
@@ -22,6 +22,7 @@ evident or blocking.
 | 4 | Release integrity | CI-release-key-signed APK (pinned cert digest) + CycloneDX SBOM + SLSA provenance | `release.yml` |
 | 5 | First-party SAST | CodeQL `java-kotlin`, PRs + weekly | `codeql.yml` |
 | 6 | Outbound-leak guard | Tracked-path denylist CI job | `.github/tracked-path-denylist.txt` + `.github/scripts/check-tracked-paths.sh` |
+| 7 | Intel integrity (1.0.0+) | Offline hardware-key-signed `release.json` over the rules and ioc-data manifests, with a rollback floor | `app/src/main/java/com/androdr/integrity/`, rules repo `release.json` |
 
 ## SCA policy and triage (layer 2)
 
@@ -132,7 +133,7 @@ July 2026 generation environment, not upstream authenticity —
 
 After **any** dependency change, regenerate:
 
-    export JAVA_HOME=/home/yasir/Applications/android-studio/jbr  # or your JDK 21
+    export JAVA_HOME=/path/to/jdk-21  # must be JDK 21
     ./gradlew --write-verification-metadata sha256 --refresh-dependencies \
       assembleDebug assembleRelease testDebugUnitTest lintDebug detekt \
       assembleDebugAndroidTest :app:cyclonedxBom
@@ -195,6 +196,68 @@ rotate/purge accordingly. This guard is **point-in-time**: a file that
 ever reached a pushed commit is leaked even if since deleted — the guard
 prevents recurrence; it does not audit history.
 
+## Intel signing (layer 7)
+
+Release-signing (layer 4) covers the APK. Detection content does not ship
+in the APK alone: the app pulls rules and `ioc-data` from
+`android-sigma-rules/rules` main every 12 hours. Since 1.0.0 (#238) that
+content is trusted only through a signed release index. Code:
+`app/src/main/java/com/androdr/integrity/`; design:
+`docs/superpowers/specs/2026-12-02-signed-intel-releases-design.md`;
+behaviour in detail: `docs/ARCHITECTURE.md` ("Signed intel releases").
+
+**What is signed.** `release.json` (format 1) holds a monotonic `version`
+and the SHA-256 of the two manifests, `rules.sha256` and `ioc-data.sha256`.
+Each manifest lists the SHA-256 of every delivered file, so every per-file
+check hangs off the one signature. For the default repo the rule list is
+the keys of the signed `rules.sha256`; the unsigned `rules.txt` is not
+read, so it cannot drop a rule. The signature, `release.json.sig`, is an
+OpenSSH `SSHSIG` over `release.json` in namespace `androdr-intel-release`,
+made offline with `scripts/sign-release.py` in the rules repo (the rules
+README describes publishing).
+
+**Trust root.** Two owner FIDO2 `sk-ssh-ed25519@openssh.com` keys, a
+primary and a backup, whose public keys are compiled into the app
+(`ReleaseKeys.kt`). A signature from any other key is refused, as is one
+whose authenticator flags lack user presence (touch) or user verification
+(fingerprint or PIN). The rules repo's CI re-verifies signatures against
+`validation/allowed_signers`; that catches mistakes, not a hostile PR —
+the keys built into the app are the security boundary.
+
+**Key rotation and backup.** Losing the primary means signing with the
+backup, which every install already trusts, so publishing continues
+without an app release. Adding a key needs an app release first: ship an
+app that trusts the new key alongside one still held, keep signing with a
+key both old and new apps trust until the fleet has updated, and only then
+add the new key to the rules repo's `validation/allowed_signers` (and,
+later, drop the retired key from the app). If both keys are lost, no
+release can be signed that existing installs accept; they keep their last
+verified content, and updates resume only for installs that take an app
+release with new keys. The full runbook is in the rules repo README.
+
+**Rollback.** The app refuses a `release.json` whose `version` is below
+`max(persisted floor, BuildConfig.MIN_RELEASE_VERSION)`. The persisted
+floor rises only after both manifests matched the same release. Release
+builds bake `MIN_RELEASE_VERSION` from the pinned submodule's
+`release.json`, so the pin must be on rules main: the `verifyRulesPinOnMain`
+Gradle task (a dependency of `assembleRelease` / `bundleRelease`, no
+bypass) and a matching step in `release.yml` refuse a pin that is not.
+Debug builds are not gated.
+
+**Failure behaviour.** Fail closed. A bad, unknown-key or wrong-namespace
+signature, a rollback, a manifest that differs from the signed index, or a
+listed file that is missing or does not match means the content that
+refusal covers is not used (files that did verify still load); bundled
+content stays, and the engine keeps
+its last verified default-repo rules. Each refusal is recorded per feed in
+`feed_health` (`signature_invalid`, `rollback_refused`,
+`release_unreachable`, `release_mismatch`). The `device_auditor` rule
+**androdr-114** (medium) raises a finding when an integrity failure has
+been re-observed for 1 hour or any failure of a critical feed for 36 hours
+(three missed 12-hour cycles). Custom rule URLs from settings are outside
+this scheme: they load unsigned, may not be the default repo, and may not
+replace a bundled or default-repo rule id.
+
 ## Enforcement summary
 
 - Ruleset "Protect main": PRs required, required check `ci-success` (which
@@ -208,11 +271,16 @@ prevents recurrence; it does not audit history.
   recorded plan. CodeQL findings still land in the Security tab and as PR
   annotations on code PRs; revisit if GitHub adds path-aware expectation
   handling (or if we ever accept always-running CodeQL on every PR).
-- **Known limits:** repository admins hold an always-on bypass
-  (`bypass_mode: always`) — the gates constrain automation and habit, not
-  a determined or deceived admin, and "run this command to merge past red
-  CI" remains a live social-engineering channel. Required checks are
-  non-strict, so a green `ci-success` may predate the current base.
+- Classic branch protection on `main` also requires `ci-success`, with
+  **strict** status checks (the branch must be up to date with `main`) and
+  **`enforce_admins` enabled**, so an admin cannot merge past red CI. The
+  ruleset's own admin bypass (`bypass_mode: always`) remains but does not
+  lift the branch-protection requirement.
+- **Known limits:** an admin can still change or remove these settings —
+  the gates constrain automation and habit, not a determined or deceived
+  admin, and "turn off protection to merge this" remains a
+  social-engineering channel. The ruleset's own required check is
+  non-strict; strictness comes from branch protection.
 - **Unwind order (historical note):** if a `code_scanning` ruleset rule is
   ever re-added, disabling CodeQL requires deleting that rule *first*, or
   merges wedge waiting for analyses that never arrive — the same wedge the

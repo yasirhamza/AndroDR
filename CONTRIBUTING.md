@@ -128,7 +128,7 @@ Open an issue with:
 ### Prerequisites
 
 - **JDK 21** (`java -version` must report 21.x)
-- **Android SDK** with compile SDK 34 and build-tools. Set `ANDROID_HOME` or point `local.properties` at your SDK.
+- **Android SDK** with compile SDK 36 and build-tools. Set `ANDROID_HOME` or point `local.properties` at your SDK.
 - **No API keys or secrets required** — AndroDR compiles and runs fully offline.
 
 ### Clone and initialize

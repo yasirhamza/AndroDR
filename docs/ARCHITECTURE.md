@@ -41,7 +41,7 @@ AndroDR is an on-device Android security scanner and endpoint detection and resp
 - **Chapter 2** — Design principles: non-negotiables that constrain every module.
 - **Chapter 3** — Module map: the actual package tree.
 - **Chapter 4** — Detection pipeline: end-to-end data flow from device state to a user-visible finding. **Read first if you want to understand how it all fits.**
-- **Chapters 5–8** — Subsystem deep-dives (data, reporting, DNS VPN, bug-report analysis).
+- **Chapters 5–8** — Subsystem deep-dives (data layer with the telemetry store, alerts and the Timeline; reporting; DNS VPN; bug-report and intrusion-log import).
 - **Chapter 9** — External AI rule-authoring pipeline (Claude Code skills under `.claude/`).
 - **Chapter 10** — Test strategy.
 - **Chapter 11** — Architecture decisions with the reasoning behind each one.
@@ -73,6 +73,8 @@ The following six principles are non-negotiables that constrain every module. A 
 
 ## 3. Module Map
 
+Build targets (`app/build.gradle.kts`): `minSdk = 26`, `targetSdk = 36`, `compileSdk = 36`.
+
 Current package tree under `app/src/main/java/com/androdr/`:
 
 ```
@@ -80,43 +82,48 @@ Current package tree under `app/src/main/java/com/androdr/`:
 ├── AndroDRApplication.kt
 ├── MainActivity.kt
 ├── data/
-│   ├── db/          Room DAOs + AppDatabase
-│   ├── model/       Domain models (AppRisk, DeviceFlag, DnsEvent, ScanResult, timeline events, bug-report findings)
-│   └── repo/        Repositories (ScanRepository, DnsEventRepository, etc.)
-├── di/              Hilt modules
-├── ioc/             IOC resolver, dispatcher, feeds, STIX2 serialization, periodic update worker
-│   └── feeds/       Feed-specific ingesters (stalkerware, MVT, MalwareBazaar, ThreatFox, UAD, Plexus, cert-hash)
-├── network/         DnsVpnService (local DNS interception) + UnderlyingDnsTracker (the device's own non-VPN resolvers) + DNS event capture
-├── privacy/         Privacy scan (Chapter 12): runner, ranking, dex/APK readers, DNS correlator, usage reader, evidence-details reader; model/ is a leaf package of data types
-├── reporting/       ReportFormatter, ReportExporter, timeline formatter/exporter, guidance text helpers
-├── scanner/         Pure telemetry emitters (app, device, accessibility, app-ops, file artifacts, process, usage stats, receivers, device-admin-grant, install event)
-│   ├── bugreport/   Bug-report ZIP parser and per-section modules
-│   └── intrusionlog/ Intrusion log ZIP parser and per-event handlers
-├── sigma/           SIGMA rule engine: parser, evaluator, engine, correlation, rule feeds, telemetry field maps
+│   ├── db/          Room DAOs, AppDatabase, Migrations, Timeline SQL (TimelineQueries, TimelineFilter), one-time cleanups
+│   ├── model/       Entities and typed telemetry (ScanResult, ScanFinding, Alert, TelemetryFact, ScanObservation, DnsEvent, FeedHealth, privacy entities, …)
+│   ├── repo/        Repositories (ScanRepository, ScanWriteRepository, FindingsRepository, SettingsRepository, CveRepository), ScanLock, AlertIdentity, TimelineRowDeleter
+│   └── store/       Telemetry store (§5.1): TelemetryStore, TelemetryReader, record codec + dictionaries, retention, storage preflight, AtomReader
+├── di/              Hilt modules (App, Store, Integrity, Privacy, Security, bug-report module bindings, application scope)
+├── integrity/       Signed intel releases (§4.3): SignedReleaseVerifier, SshSig, ReleaseKeys, ReleaseIndex, ReleaseFloorStore, ManifestVerifier, FailureRunTracker, IntegrityStatus
+├── ioc/             IOC resolver, feed orchestration (IntelRefresher, IndicatorUpdater), feed_health, ioc-data resolvers (OEM prefixes, brand registry, trackers), STIX2 serialization, periodic update worker
+│   └── feeds/       Feed-specific ingesters (stalkerware, MVT, HaGeZi, MalwareBazaar, Zimperium, UAD, Plexus)
+├── network/         DnsVpnService (local DNS interception), UnderlyingDnsTracker (the device's own non-VPN resolvers), ConnectionOwnerResolver + DnsQueryAttribution (which app sent a query), BlocklistManager, DnsLogBuffer
+├── privacy/         Privacy scan (Chapter 12): runner, ranking, dex/APK readers, DNS correlator, usage reader, evidence-details reader, Timeline rows; model/ is a leaf package of data types
+├── reporting/       ReportFormatter, ReportExporter, stored-telemetry and alert sections, TimelineExporter, guidance text helpers
+├── scanner/         Pure telemetry emitters (app, device, accessibility, app-ops, file artifacts, process, usage stats, receivers, device-admin-grant, install event), ScanOrchestrator, writer sessions (ChunkedScanWriter), import routing + preflight, StartupSweep
+│   ├── bugreport/   Bug-report per-section modules and parsers
+│   └── intrusionlog/ Intrusion log JSONL parser and security-log tag registry
+├── sigma/           SIGMA rule engine: parser, evaluator, engine, correlation, rule feed, telemetry field maps, record builders (Live/BugReport/IntrusionLog), taxonomy contract
+├── util/            Capped network reads, display- and report-safe text, app version
 └── ui/              Jetpack Compose screens
     ├── apps/          Apps screen + ViewModel
-    ├── bugreport/     Bug-report analysis screen + ViewModel
-    ├── common/        Shared composables
-    ├── dashboard/     Dashboard screen + ViewModel
+    ├── bugreport/     Import screen (bug reports and intrusion logs) + ViewModel
+    ├── common/        Shared composables (finding card, evidence sheet, export-mode dialog)
+    ├── dashboard/     Dashboard screen, open-alerts card, privacy card + ViewModels
     ├── device/        Device audit screen + ViewModel
     ├── history/       Scan history + export
     ├── network/       DNS monitor screen + ViewModel
-    ├── permissions/   Permission prompts + rationales
-    ├── settings/      Settings + About
+    ├── permissions/   Usage Access prompt
+    ├── privacy/       Privacy scan screen, app sheet, threshold sheet, evidence details (Chapter 12)
+    ├── security/      Device-credential confirmation and touch-filtered ProtectedButton (alert close, scan delete)
+    ├── settings/      Settings (feed health, telemetry storage) + About
     ├── telemetry/     Telemetry browser: a scan's services, one service's records, one fact, subject history
     ├── theme/         Material theme tokens
-    └── timeline/      Forensic timeline screen + ViewModel
+    └── timeline/      Timeline screen + ViewModel (§5.6)
 ```
 
 ### Notes
 
-The sole WorkManager worker (`IocUpdateWorker`) lives inside `ioc/`, not in a separate `worker/` package. It is responsible for periodic IOC feed refreshes and is wired up via a Hilt module in `di/`.
+The sole WorkManager worker (`IocUpdateWorker`) lives inside `ioc/`, not in a separate `worker/` package. Every 12 hours it runs `IntelRefresher.refreshAll()` (the same refresh the Dashboard's pre-scan refresh and the Settings "Update" button use), then the 30-day prunes and telemetry retention (§5.2). It is wired up via a Hilt module in `di/`.
 
-STIX2 serialization (`StixBundle.kt`) lives directly in `ioc/`, not in a subdirectory. It is used by the reporting layer to produce machine-readable threat-intelligence exports alongside the human-readable plaintext report.
+STIX2 serialization (`StixBundle.kt`) lives directly in `ioc/`, not in a subdirectory. Settings uses it to export the device's package- and indicator-bearing Timeline rows as a STIX2 indicator bundle (§6.4).
 
 Scanner modules under `scanner/` are pure: each emitter observes one aspect of device state (installed packages, accessibility services, app-ops grants, running processes, etc.) and produces structured telemetry events. No scanner module evaluates rules or makes pass/fail judgments. The rule engine in `sigma/` is the single place detection logic runs.
 
-UI is strictly a consumer. ViewModels observe repositories via `StateFlow`; no scanning or rule evaluation happens on the UI dispatcher. The UI layer has no direct dependency on `scanner/`, `sigma/`, or `ioc/`.
+UI does not evaluate rules. ViewModels start work through entry points (`ScanOrchestrator`, `IntelRefresher`, `PrivacyScanRunner`) and observe repositories as `Flow`s. They do import model types from `sigma/` (`Finding`, `Evidence`) and a few entry points from `scanner/` and `ioc/`.
 
 ---
 
@@ -136,7 +143,7 @@ A telemetry emitter is a pure function of device state: given the current state 
 
 **App-layer scanners**
 
-- `AppScanner` — Enumerates every installed package via `PackageManager` and emits one `AppTelemetry` record per app. Fields include `packageName`, `appName`, `certHash` (SHA-256), `certHashSha1` (SHA-1), `apkHash` (SHA-256 of the APK file), `isSystemApp`, `isSideloaded`, `fromTrustedStore`, `installer`, `isKnownOemApp`, `permissions` (security-relevant: surveillance perms plus curated high-risk perms such as `SYSTEM_ALERT_WINDOW`, short-named — a frozen compat surface for shipped rules), `requestedPermissions` (every requested permission verbatim, fully-qualified — the all-facts field new rules should match with exact equals), `surveillancePermissionCount` (surveillance perms only), `hasAccessibilityService`, `hasDeviceAdmin`, `knownAppCategory`, `servicePermissions`, `receiverPermissions`, `hasLauncherActivity`, `firstInstallTime`, and `lastUpdateTime`. Hashing runs in a bounded parallel pool (up to 16 concurrent workers) to keep wall time acceptable on devices with many installed packages.
+- `AppScanner` — Enumerates every installed package via `PackageManager` and emits one `AppTelemetry` record per app. Fields include `packageName`, `appName`, `certHash` (SHA-256), `certHashSha1` (SHA-1), `apkHash` (SHA-256 of the APK file), `isSystemApp`, `isSideloaded`, `fromTrustedStore`, `installer`, `isKnownOemApp`, `permissions` (security-relevant: surveillance perms plus curated high-risk perms such as `SYSTEM_ALERT_WINDOW`, short-named — a frozen compat surface for shipped rules), `requestedPermissions` (every requested permission verbatim, fully-qualified — the all-facts field new rules should match with exact equals), `surveillancePermissionCount` (surveillance perms only), `hasAccessibilityService`, `hasDeviceAdmin`, `hasBootReceiver`, `knownAppCategory`, `servicePermissions`, `receiverPermissions`, `hasLauncherActivity`, `firstInstallTime`, `lastUpdateTime`, `embeddedComponentClasses` and `embeddedNativeLibs` (manifest-declared component classes and native libraries, #168), and `webapkScope` (a WebAPK's declared web scope, attacker-controlled and capped; null for other apps, #299). `installer` comes from `getInstallSourceInfo`; `fromTrustedStore` is true only when that installer is in the device-conditional trusted-installer set of `OemPrefixResolver` (§4.3), never inferred from a package-name prefix. Hashing runs in a bounded parallel pool (up to 16 concurrent workers) to keep wall time acceptable on devices with many installed packages.
 - `AccessibilityAuditScanner` — Emits `AccessibilityTelemetry` for every enabled accessibility service.
 - `AppOpsScanner` — Emits `AppOpsTelemetry` records for sensitive app-op grants (microphone, camera, package installation).
 - `ReceiverAuditScanner` — Emits `ReceiverTelemetry` for broadcast receivers matching sensitive permission patterns (SMS, call interception).
@@ -148,7 +155,7 @@ A telemetry emitter is a pure function of device state: given the current state 
 
 **Network / DNS**
 
-- `DnsVpnService` (in `network/`) — Intercepts DNS queries via a local VPN loopback and emits `DnsEvent` records, each carrying the queried domain and the requesting app's UID. These records are one telemetry input for the `dns_monitor` rule service; imported Advanced Protection Intrusion Logging DNS events are a second input (including DNS-over-TLS resolutions the VPN cannot observe — see **Intrusion log import** below and §8.5).
+- `DnsVpnService` (in `network/`) — Intercepts DNS queries via a local VPN loopback and emits `DnsEvent` records, each carrying the queried domain and the requesting app's UID and package (attributed by `ConnectionOwnerResolver`, §7.1). These records are one telemetry input for the `dns_monitor` rule service; imported Advanced Protection Intrusion Logging DNS events are a second input (including DNS-over-TLS resolutions the VPN cannot observe — see **Intrusion log import** below and §8.5).
 
 **Bug-report analysis** (`scanner/bugreport/`)
 
@@ -156,7 +163,11 @@ Bug-report ZIP parsers are a separate family of emitters that extract structured
 
 **Intrusion log import** (`scanner/intrusionlog/`)
 
-A third emitter family parses Android 16 Advanced Protection → Intrusion Logging exports (offline import, no live device access). `IntrusionLogParser` is a pure emitter over the per-day JSONL: `dns_event` → `DnsEvent` (fed to the `dns_monitor` service), `connect_event` → `NetworkTelemetry` (`network_monitor`), `security_event` → `SecurityLogEvent` (`security_log`). `IntrusionLogAnalyzer` coordinates the ZIP stream; `ArtifactSniffer` routes an imported ZIP to this family or to bug-report analysis. See §8.5 for the full flow.
+A third emitter family parses Android 16 Advanced Protection → Intrusion Logging exports (offline import, no live device access). `IntrusionLogParser` is a pure emitter over the per-day JSONL: `dns_event` → `ImportedDnsEvent` (fed to the `dns_monitor` service), `connect_event` → `NetworkTelemetry` (`network_monitor`), `security_event` → `SecurityLogEvent` (`security_log`). `IntrusionLogAnalyzer` coordinates the ZIP stream; `ArtifactSniffer` routes an imported ZIP to this family or to bug-report analysis. See §8.5 for the full flow.
+
+**Record builders** (`sigma/`)
+
+Every family hands its typed records to the rule engine and the telemetry store the same way: a record builder projects each record through its `toFieldMap()` into a `StoreRecord` (the field map plus an optional stable source-event key). `LiveRecordBuilders` covers the live services, `BugReportRecordBuilders` the bug-report services, and `IntrusionLogRecordBuilders` the intrusion-log services (`network_monitor`, `security_log`; imported DNS goes to the same `dns_monitor` service as live DNS). The writer session (§5.1) evaluates and stores exactly these records.
 
 **Purity contract**
 
@@ -172,11 +183,11 @@ The rule engine is the single place detection logic runs. It is stateless relati
 
 | Class | Role |
 |---|---|
-| `SigmaRuleEngine` | Singleton coordinator. Loads bundled rules from `res/raw/` on startup, merges optional remote rules, holds the live `iocLookups` and `evidenceProviders` maps, and dispatches each typed telemetry batch to `SigmaRuleEvaluator` via one `evaluate*` method per logsource service. |
+| `SigmaRuleEngine` | Singleton coordinator. Loads bundled rules from `res/raw/` on startup, merges remote rules (default-repo rules may replace a bundled rule by id; custom-URL rules may only add new ids), holds the live `iocLookups` and `evidenceProviders` maps, and evaluates a chunk of `StoreRecord`s for one logsource service through `evaluateRecords(service, chunk, firstOrdinal)`; the typed `evaluate*` methods are thin wrappers over it. |
 | `SigmaRuleParser` | Parses YAML rule documents into `SigmaRule` objects. Raises `SigmaRuleParseException` (non-swallowed) for required-field violations so bad bundled rules fail loudly at startup. Also exposes `parseCorrelation()` for correlation rule documents. |
 | `SigmaRuleEvaluator` | Pure evaluation function: `(rules, records, service, iocLookups, evidenceProviders) → findings`. Filters rules by `logsource.service`, evaluates each rule's condition against each record, and calls `buildFinding()` when a condition matches. |
 | `SigmaRule` | Data class representing a parsed detection rule. |
-| `SigmaRuleFeed` | Interface for remote rule feeds that supply additional rules at runtime (beyond the bundled set). |
+| `SigmaRuleFeed` | Fetches remote rules from the default rules repo (signature-verified, §4.3) and from any custom rule URLs in settings, returned by source. |
 | `SigmaCorrelationEngine` | Evaluates `CorrelationRule` objects over correlation atoms (`TimelineAtom`: timeline rows and exact-precision stored facts, keyed by `AtomRef` = `Row(id)` / `Fact(id)`), matching temporal sequences (`temporal_ordered`), co-occurrence windows (`temporal`), and event counts (`event_count`), under a `CorrelationBudget`. |
 | `CorrelationRule` | Data class representing a parsed correlation rule. |
 | `TelemetryFieldMaps` | Extension functions (`.toFieldMap()`) that convert each typed telemetry class into the `Map<String, Any?>` record shape `SigmaRuleEvaluator` expects. Field names are `snake_case` to match SIGMA rule conventions. |
@@ -193,7 +204,7 @@ A detection rule is a YAML document with these sections:
 - `display` — contains `triggered_title`, `safe_title`, `icon`, `evidence_type`, `summary_template`, `guidance`.
 - `remediation` — list of strings (template-expanded at finding-build time).
 
-**Field modifiers** (verified against `SigmaRuleParser.modifierFromToken`, lines 319–333):
+**Field modifiers** (verified against `SigmaRuleParser.modifierFromToken`):
 
 `contains`, `startswith`, `endswith`, `re` (regex, ReDoS-protected: length cap 500 chars, 1-second timeout, cache-bounded at 256 entries), `gte`, `lte`, `gt`, `lt`, `ioc_lookup`, `all`.
 
@@ -213,7 +224,7 @@ A signal's members are stored only in `signal_member` (`signalRowId`, `kind`, `r
 
 **Bundled rules**
 
-44 rule files (detection + atom + correlation) ship inside `app/src/main/res/raw/` and are loaded at startup by an explicit manifest in `SigmaRuleEngine.BUNDLED_RULE_IDS` (R8-safe, no reflection). The first four rules (`androdr-001` through `androdr-004`) drive IOC matching for package names, cert hashes, C2 domains, and APK file hashes respectively.
+71 rule files (62 detection, 5 atom, 4 correlation) ship inside `app/src/main/res/raw/` and are loaded at startup by an explicit manifest in `SigmaRuleEngine.BUNDLED_RULE_IDS` (R8-safe, no reflection). The first four rules (`androdr-001` through `androdr-004`) drive IOC matching for package names, cert hashes, C2 domains, and APK file hashes respectively.
 
 **Schema enforcement**
 
@@ -238,19 +249,29 @@ The IOC resolver answers point queries: "is this package name / cert hash / APK 
 
 Domain lookups never touch Room on the hot path. `DomainBloomIndex` is a bloom filter over a sorted 64-bit hash array built in memory at cache-refresh time. A query for `c2.evil.com` walks the label hierarchy (`c2.evil.com` → `evil.com`) so a blocklist entry on the parent domain catches all subdomains. The bloom-negative fast path costs approximately 150 ns, keeping the VPN packet-read thread unblocked.
 
-The known-good side is handled by `KnownAppResolver` / `KnownAppDatabase` (Plexus + UAD feeds, 14 000+ popular apps) and `OemPrefixResolver` (OEM package-name prefix matching for apps not yet in the DB).
+The known-good side is handled by `KnownAppResolver` / `KnownAppDatabase` (Plexus + UAD feeds; the bundled `known_good_apps.json` holds about 14 000 apps) and `OemPrefixResolver`.
+
+**ioc-data resolvers without Room.** Three lists are loaded straight from `ioc-data` files, each with a bundled `res/raw/` seed for cold start, a remote refresh on the 12-hour cycle through `IocDataManifest` (fail-closed against `ioc-data.sha256`), and an in-memory swap:
+
+- `OemPrefixResolver` (`known-oem-prefixes.yml`) — OEM/system package-name prefixes and trusted app-store installers. An `unconditional` section applies to every device; `conditional` blocks apply only when their `manufacturer_match` / `brand_match` contains the device's manufacturer or brand (`DeviceIdentity.local()` for live scans, `DeviceIdentity.fromSystemProperties` for bug reports). **Installer trust** is exact membership in the applicable installer set (`isTrustedInstaller`): never inferred from a package prefix (#267), and an OEM store is trusted only on its own ecosystem (#280).
+- `BrandImpersonationResolver` (`brand-names.yml`, `brand-domains.yml`, #299) — display-name variants and official domains of impersonation-protected brands. Names match by Unicode word boundary after NFKC normalisation and stripping of invisible format characters; domains match the scope URL's host by label-boundary suffix. A fetched file that fails the sanity bounds is rejected whole. It backs androdr-092 (a WebAPK whose label names a brand but whose scope is not on that brand's domain) and androdr-093 (a sideloaded app whose label names a brand).
+- `TrackerRegistry` (`trackers.yml`) — the privacy scan's tracker list (Chapter 12).
+
+The `iocLookups` registered in `ScanOrchestrator.initRuleEngine()` are `package_ioc_db`, `cert_hash_ioc_db`, `domain_ioc_db`, `apk_hash_ioc_db`, `known_good_app_db` (known-app DB in a trusted category, or an OEM prefix for this device), `trusted_installer_db`, `brand_name_db` and `brand_domain_db`.
 
 **Feed ingesters** (`ioc/feeds/`)
 
 | Ingester | Indicator type(s) | Source |
 |---|---|---|
 | `StalkerwareIndicatorsFeed` | Package names | `stalkerware-indicators` GitHub repo |
-| `StalkerwareCertHashFeed` / `MalwareBazaarCertFeed` | Cert hashes | stalkerware-indicators + MalwareBazaar |
+| `StalkerwareCertHashFeed` | Cert hashes | stalkerware-indicators |
+| `MalwareBazaarCertFeed` | Cert hashes | registered, but a stub that returns no entries (API integration pending) |
 | `MvtIndicatorsFeed` | Domains, package names | MVT (Mobile Verification Toolkit) public indicator list |
 | `HaGeZiTifFeed` | Domains | HaGeZi threat-intelligence feed |
-| `ZimperiumIocFeed` | Package names / domains | Zimperium public IOC data |
 | `UadKnownAppFeed` / `PlexusKnownAppFeed` | Known-good apps | UAD-ng + Plexus |
-| `PublicRepoIocFeed` | All types | `android-sigma-rules` public repo `ioc-data/` directory |
+| `PublicRepoIocFeed` | All types, plus campaigns and popular apps | `android-sigma-rules` public repo `ioc-data/` directory (run by `IntelRefresher`, not `IndicatorUpdater`) |
+
+`ZimperiumIocFeed` exists in `ioc/feeds/` but is not registered in `AppModule`, so it never runs. CVE data (`CveRepository`) comes from the OSV Android `all.zip` and the CISA Known Exploited Vulnerabilities feed.
 
 ThreatFox is not fetched on-device: `ThreatFoxDomainFeed` was retired in 2026-11, after ThreatFox removed its public export and put the replacement behind a per-user Auth-Key. ThreatFox indicators reach devices through the rules repo's `ioc-data/`. `IndicatorUpdater.RETIRED_SOURCE_IDS` purges a retired feed's leftover rows.
 
@@ -258,11 +279,15 @@ ThreatFox is not fetched on-device: `ThreatFoxDomainFeed` was retired in 2026-11
 
 **Orchestration and deduplication**
 
-`IndicatorUpdater` is the unified feed orchestrator. It runs all package, domain, and cert-hash feeds in parallel (`coroutineScope` + `async`), converts results to the unified `Indicator` entity, and upserts into the `indicators` Room table. After each feed run it calls `dao.deleteStaleEntries(sourceId, runStart)` to evict removed indicators. A `Mutex` prevents concurrent update runs. After all feeds complete, `IndicatorResolver.refreshCache()` rebuilds the in-memory caches and the `DomainBloomIndex` atomically.
+`IntelRefresher` runs the whole refresh for all three callers (the 12-hour worker, the Dashboard's pre-scan refresh and the Settings "Update" button) so every run records feed health the same way. Within it, `IndicatorUpdater` is the bulk indicator orchestrator. It fetches all package, domain, and cert-hash feeds in parallel (`coroutineScope` + `async`), converts results to the unified `Indicator` entity, and upserts into the `indicators` Room table in bounded chunks. After each feed it evicts, per (source, type) it returned, rows older than the run (`deleteStaleEntriesOfType`), so a collection whose download failed is never evicted. A `Mutex` prevents concurrent update runs. After all feeds complete, `IndicatorResolver.refreshCache()` rebuilds the in-memory caches and the `DomainBloomIndex` atomically.
 
-Deduplication is handled by the Room `UNIQUE` constraint on `(type, value)` combined with `upsertAll` (insert-or-replace semantics). When two feeds contribute the same indicator value, the later upsert wins. Dual-writer collision semantics (last-write-wins vs. merge-by-severity) are an open question tracked in [#143].
+Deduplication uses the `(type, value)` key with insert-or-replace, governed by `SourceRank`: when two sources carry the same value, a lower-ranked feed never overwrites a value a higher-ranked source owns (rules repo 100, MVT 80, stalkerware 60, MalwareBazaar 40, HaGeZi 10, unknown sources 0). Feeds are written in ascending rank. The resolver treats bundled entries as rules-repo content: a stored row wins over a bundled entry only when its source ranks at least as high as the rules repo (`outranksBundle`, [#143]).
 
 Feed-level cursor state (last-fetched timestamps) and per-indicator provenance (`source`, `fetchedAt` fields on `Indicator`) are persisted in the database, making the ingest pipeline auditable after the fact.
+
+**Feed health (`feed_health`)**
+
+Every layer turns a failed fetch into an empty result, so without a record a dead feed looked like a quiet one. `FeedHealthRecorder` writes one `feed_health` row per logical feed on every `IntelRefresher` run: `lastAttemptAt`, `lastSuccessAt`, `lastError` and `consecutiveFailures`. The feeds are `sigma_rules` and `public_repo_ioc` (the two critical feeds), `indicators` and `known_apps` (each a sum over several sub-feeds, so one dead sub-feed can be masked), `oem_prefixes`, `brand_registry`, `tracker_registry` and `cve`. Settings lists them, critical first, and marks a feed stale per feed (never by a global newest time): after 36 hours without success for a critical feed, 3 days for the others, or after 3 failures in a row. `lastError` is not shown in the UI, since it can carry attacker-influenced text. `DeviceAuditor` reads the same rows for the stale-intel finding androdr-114 below.
 
 **Signed intel releases (`integrity/`, #238)**
 
@@ -285,7 +310,7 @@ When `SigmaRuleEvaluator` matches a rule against a telemetry record, it produces
 
 - `ruleId`, `title` — rule identity and display title (template-expanded from the matched record)
 - `level` — severity after `SeverityCapPolicy.applyCap()` (caps `device_posture` rules at `medium`)
-- `category` — `FindingCategory` enum: `DEVICE_POSTURE`, `APP_RISK`, or `NETWORK`
+- `category` — `FindingCategory` enum: `DEVICE_POSTURE`, `APP_RISK`, or `CORRELATION` (a correlation signal, shown as "Warning signs that add up")
 - `tags` — MITRE ATT&CK and other tags from the rule
 - `remediation` — list of template-expanded remediation strings
 - `iconHint`, `guidance` — UI hints sourced entirely from the rule YAML
@@ -293,7 +318,7 @@ When `SigmaRuleEvaluator` matches a rule against a telemetry record, it produces
 - `evidence` — structured evidence record (e.g., the matching IOC entry), or `Evidence.None`
 - `matchContext` — shallow copy of the matched telemetry record's scalar fields (for display and export)
 
-Findings are serialized via `kotlinx.serialization` and stored as part of `ScanResult` in Room via `ScanRepository.saveScan()`. The dashboard, apps, device-audit, and timeline screens all observe `ScanRepository` as a `Flow<List<ScanResult>>`, so they update automatically whenever a new scan is saved.
+Each finding is serialized via `kotlinx.serialization` and stored as one `scan_finding` row of its scan by the writer session (§5.1), with the `recordId` of the stored fact it matched. A triggered finding on an event record gets an `alertKey` and belongs to a lasting alert (§5.5); other findings are state findings. Screens read findings through `FindingsRepository` (for example `latestLive()` for the Apps screen) as `Flow`s, so they update when a scan completes.
 
 Because all display metadata (title, icon, guidance, remediation text) lives in the rule YAML rather than in Kotlin, adding a new detection never requires touching UI code.
 
@@ -305,7 +330,7 @@ The following steps trace a stalkerware app from installation to a user-visible 
 
 1. **Telemetry emission.** `AppScanner.collectTelemetry()` enumerates installed packages and, for the stalkerware app, builds an `AppTelemetry` record with `packageName = "com.example.trackview"`, `certHash = "a3f7…"` (SHA-256 of the signing cert), `apkHash = "9c12…"` (SHA-256 of the APK file), `isSystemApp = false`, `isSideloaded = true`, and several entries in `permissions` (e.g., `ACCESS_FINE_LOCATION`, `RECORD_AUDIO`). No IOC lookups happen here.
 
-2. **Field-map conversion.** `SigmaRuleEngine.evaluateApps()` calls `it.toFieldMap()` on each `AppTelemetry` instance, converting it to the `Map<String, Any?>` shape `SigmaRuleEvaluator` expects. The field name for the package identifier in the map is `package_name`.
+2. **Field-map conversion.** `LiveRecordBuilders.apps()` calls `toFieldMap()` on each `AppTelemetry` instance, producing `StoreRecord`s whose field map is the `Map<String, Any?>` shape `SigmaRuleEvaluator` expects; the writer session passes them in chunks to `SigmaRuleEngine.evaluateRecords("app_scanner", …)`. The field name for the package identifier in the map is `package_name`.
 
 3. **Rule load.** `SigmaRuleEngine` has already loaded `sigma_androdr_001_package_ioc.yml` at startup. Its detection section is:
    ```yaml
@@ -318,15 +343,15 @@ The following steps trace a stalkerware app from installation to a user-visible 
    ```
    The `ioc_lookup` modifier tells the evaluator to call the lambda registered under the key `package_ioc_db` in the `iocLookups` map.
 
-4. **IOC resolution.** The `package_ioc_db` lambda delegates to `IndicatorResolver.isKnownBadPackage("com.example.trackview")`. The resolver checks the in-memory `IndicatorCache` first (populated from the `indicators` Room table by the most recent `IocUpdateWorker` run), then falls back to the bundled `IocDatabase` (`known_bad_packages.json`). The package is found; a non-null `BadPackageInfo` is returned.
+4. **IOC resolution.** The `package_ioc_db` lambda delegates to `IndicatorResolver.isKnownBadPackage("com.example.trackview")`. The resolver checks the in-memory `IndicatorCache` (populated from the `indicators` Room table by the most recent refresh) and the bundled `IocDatabase` (`known_bad_packages.json`); a cached row wins only when its source outranks the bundle, otherwise the bundled entry, then the lower-ranked cached row. The package is found; a non-null `BadPackageInfo` is returned.
 
 5. **Condition match.** `is_system_app` is `false`, so `filter_system_app` evaluates to `false`, `not filter_system_app` is `true`, and `selection and not filter_system_app` is `true`. `SigmaRuleEvaluator.buildFinding()` produces a `Finding` with `ruleId = "androdr-001"`, `title = "Known Malicious Package"`, `level = "critical"`, `category = APP_RISK`, and `remediation = ["Uninstall this app immediately."]`.
 
-6. **Persistence.** `ScanOrchestrator` collects all findings from all evaluators and passes the completed `ScanResult` (including findings) to `ScanRepository.saveScan()`, which writes it to Room in a single transaction.
+6. **Persistence.** The scan's writer session (`ChunkedScanWriter`) stores each record as a fact and observation and the finding as a `scan_finding` row as it goes, then `Session.finish` completes the scan (`IN_PROGRESS` → `COMPLETE`), writes its Timeline finding rows, attaches alerts, and runs correlation, in one transaction.
 
-7. **UI update.** The apps-screen `ViewModel` observes `ScanRepository.allScans` as a `Flow`. The Room `InvalidationTracker` fires exactly once per transaction, triggering a recomposition that displays the finding with its title, severity badge, and remediation text — all sourced from the rule YAML.
+7. **UI update.** The apps-screen `ViewModel` observes `FindingsRepository.latestLive()` as a `Flow`. Because the scan is hidden until its finishing transaction, the screen never sees a half-saved scan; it recomposes and displays the finding with its title, severity badge, and remediation text — all sourced from the rule YAML.
 
-8. **Report export.** When the user requests an export, `ReportExporter` reads the persisted `ScanResult` from `ScanRepository`, formats findings via `ReportFormatter` (including the remediation text), captures a logcat snapshot, and writes a plaintext (and optionally STIX2 JSON) report to `cacheDir/reports/`, served via `FileProvider` to the Android share sheet.
+8. **Report export.** When the user requests an export, `ReportExporter` streams the scan's report through `ReportFormatter` (findings with remediation text, a logcat snapshot, and the scan's stored telemetry) into a plaintext file in `cacheDir/reports/`, served via `FileProvider` to the Android share sheet (§6).
 
 ---
 
@@ -338,11 +363,11 @@ The following steps trace a stalkerware app from installation to a user-visible 
 
 ### 5.1 Room database
 
-All persistent state lives in a single Room database declared in `AppDatabase` (schema version 21 at time of writing). The tables that matter to detection and storage are:
+All persistent state lives in a single Room database declared in `AppDatabase` (schema version 23 at time of writing). The tables that matter to detection and storage are:
 
 | Entity | Table | Purpose |
 |---|---|---|
-| `ScanResult` | `ScanResult` | One row per scan: summary columns, device-flag results, `state` (`IN_PROGRESS`, `COMPLETE`, `DELETING`) and `telemetryState` (`NONE`, `STORED`, `PARTIAL_RETENTION`, `FAILED`, `FAILED_PARTIAL_RETENTION`). It no longer holds findings; they are `scan_finding` rows |
+| `ScanResult` | `ScanResult` | One row per scan: summary columns, `scannerErrors` (including capability skips), `source`, `state` (`IN_PROGRESS`, `COMPLETE`, `DELETING`) and `telemetryState` (`NONE`, `STORED`, `PARTIAL_RETENTION`, `FAILED`, `FAILED_PARTIAL_RETENTION`). It no longer holds findings; they are `scan_finding` rows |
 | `RecordBody` | `record_body` | The stored content of a record, keyed by a 16-byte hash of the content (`hash`). `encoding` is plain JSON (0) or Deflate with a preset dictionary (1, selected by `dictVersion`); `rawBytes` is the decoded size. Identical content is stored once |
 | `TelemetryFact` | `telemetry_record` | One **fact**: a distinct telemetry record, stored once however many scans or imports observed it. Identified by the unique `(service, factKey)`; points at its content through `bodyHash`; carries the computed `subjectKey`, `eventTime`, `timePrecision`, `category` and `packageName`, and the first observation's envelope (`firstSource`, `firstCapturedAt`, `firstStrippedKeys`) |
 | `ScanObservation` | `scan_record` | One **observation**: one scan's or import's sighting of a fact. Primary key `(scanId, service, ordinal)`; `recordId` names the fact; also carries `eventTime`, `source` (`TelemetrySource`), `capturedAt` and `strippedKeys`. An exact duplicate within one scan is dropped (unique `(scanId, recordId)`) |
@@ -350,17 +375,21 @@ All persistent state lives in a single Room database declared in `AppDatabase` (
 | `ScanFinding` | `scan_finding` | One finding of one scan, with the `recordId` of the fact it matched, `kind`, `triggered`, `alertKey` (set on findings that belong to an alert) and `alertId` |
 | `Alert` | `alert` | The lasting record of an incident: opened by the first finding with its `alertKey`, kept across scans, closed only by a person. Never deleted by scan deletion or "Clear all" |
 | `EventWatermark` | `event_watermark` | Per live event service, the position up to which live events have been collected, and the scan that advanced it |
-| `DnsEvent` | `DnsEvent` | DNS queries intercepted by `DnsVpnService`, with timestamp and optional match reason |
+| `DnsEvent` | `DnsEvent` | DNS queries intercepted by `DnsVpnService`, with timestamp, the sending app's uid and package, whether it was blocked, and optional match reason |
 | `ForensicTimelineEvent` | `forensic_timeline` | Finding rows, correlation signals, detected changes (first-seen package installs, device-admin grants), IOC-matched live DNS hits, the persistent audit / "import interrupted" rows, and the latest privacy scan's information entries (`PRIVACY_SCAN`, 12.9). Event records (intrusion-log, usage-stats, bug-report module events) live only in the telemetry store since C3; legacy event rows of pre-store (`NONE`) scans remain |
 | `Indicator` | `indicators` | IOC feed entries: package names, cert hashes, APK hashes, and C2 domains sourced from all configured feeds |
-| `KnownAppDbEntry` | (internal) | Known-good app cache (Plexus + UAD-ng) for false-positive suppression |
-| `CveEntity` | (internal) | CVE records for unpatched-CVE detection |
+| `FeedHealth` | `feed_health` | One row per logical threat-intel feed: last attempt, last success, last error, failure streak (§4.3) |
+| `KnownAppDbEntry` | `known_app_entries` | Known-good app cache (Plexus + UAD-ng) for false-positive suppression |
+| `CveEntity` | `cve_entries` | CVE records for unpatched-CVE detection |
+| Privacy entities | `privacy_*` | The privacy scan's own tables (§12.3) |
 
 A fact is visible to readers only while one of its observations belongs to a `COMPLETE` scan, or while it is pinned (referenced by a triggered finding, an alert, a signal member or a timeline row) after its observations were removed. The terms fact, observation, snapshot record and event record are defined in the Glossary at the end of this document.
 
-`ScanResult` is annotated with `@Serializable` (kotlinx.serialization). The `deviceFlags` and other list fields are stored as JSON blobs via Room `TypeConverters`. This means rule-level changes — new fields in a `Finding`, new display metadata from YAML — do not require a DB migration for every update; only changes to the outer `ScanResult` entity shape itself need a migration entry in `Migrations.kt`.
+List fields of `ScanResult` (`scannerErrors`, `bugReportFindings`) are stored as JSON via Room `TypeConverters`, and each `scan_finding` row holds its `Finding` as JSON (`findingJson`). This means rule-level changes — new fields in a `Finding`, new display metadata from YAML — do not require a DB migration; only entity shape changes need a migration entry in `Migrations.kt`.
 
-The `ScanRepository` is the single access point for scan-related writes. Scan + timeline events are saved in a single `withTransaction` block so the Room `InvalidationTracker` fires exactly one invalidation per scan, avoiding intermediate "half-saved" states visible to UI `Flow` collectors.
+**Writer sessions.** Every live scan and every import evaluates and stores telemetry through one path, `ChunkedScanWriter`. `begin` inserts the scan `IN_PROGRESS`, which keeps it hidden from readers. The session then takes record chunks per service: each chunk is evaluated by `SigmaRuleEngine.evaluateRecords` and stored by `TelemetryStore.persistChunk` (content, facts, observations), and its findings become `scan_finding` rows. `Session.finish` runs one transaction (`ScanWriteRepository.finish`): the scan's Timeline finding rows, correlation (§4.2) with its signals and state findings, alerts for the scan's alert keys, the guarded `IN_PROGRESS → COMPLETE` update, the event watermarks and the summary columns. A failed writer calls `abort`, which deletes what the session wrote. Callers hold `ScanLock.withWriter` for the whole session; `ScanLock` is the store's single writer lock, always taken outside any Room transaction.
+
+**Disk space.** Before an import, `ImportPreflight` sums the archive's uncompressed entry sizes from the ZIP central directory (no inflation) and asks `StoragePreflight.check`. `ImportArchive` rejects an archive whose central directory and local headers classify it differently (#418). During an import a fixed 150 MB reserve is checked before each chunk (`StoragePreflight.CHUNK_RESERVE_BYTES`). An import that hits the reserve continues evaluate-only: findings are still recorded, the rest of its telemetry is not stored (`telemetryState = FAILED`), and the import card says how much space to free. A live scan that hits a full disk falls back the same way.
 
 ### 5.2 Retention and auto-prune
 
@@ -379,7 +408,7 @@ Three rules govern what is kept.
 ```
 val thirtyDaysAgo = System.currentTimeMillis() - (30L * 24 * 60 * 60 * 1000)
 scanRepository.pruneOldDnsEvents(thirtyDaysAgo)   // → DnsEventDao.deleteOlderThan()
-forensicTimelineEventDao.deleteOlderThan(thirtyDaysAgo)
+database.withTransaction { timelineRows.olderThan(thirtyDaysAgo) }   // TimelineRowDeleter
 ```
 
 **Scans.** `ScanResult` rows are not auto-pruned; they persist until the user deletes a scan from the history screen, which asks for the device credential by the same rule as alert close (`DeviceSecurity.credentialOf`: `NoSecureLock` is honoured only on a device that really has no secure lock). Deleting a scan writes a persistent audit row, marks the scan `DELETING`, then removes its observations in batches. A crash is finished by the startup sweep. Alerts and pinned facts survive deletion.
@@ -390,9 +419,25 @@ forensicTimelineEventDao.deleteOlderThan(thirtyDaysAgo)
 
 ### 5.4 IOC indicator model and STIX2
 
-The `Indicator` entity is the unified runtime indicator row: one row per `(type, value)` pair — where `type` is `package`, `domain`, `cert_hash`, or `apk_hash` — plus provenance fields (`source`, `fetchedAt`, `campaign`, `severity`, `description`). Room enforces uniqueness on `(type, value)` with insert-or-replace semantics so duplicate contributions from multiple feeds converge to a single row.
+The `Indicator` entity is the unified runtime indicator row: one row per `(type, value)` pair — where `type` is `package`, `domain`, `cert_hash`, or `apk_hash` — plus attribution and provenance fields (`family`, `category`, `campaignKey`, `severity`, `description`, `source`, `reference`, `fetchedAt`). `(type, value)` is the primary key, with insert-or-replace semantics and `SourceRank` precedence (§4.3), so contributions from multiple feeds converge to a single row.
 
-STIX2 serialization lives in `StixBundle.kt` (in `ioc/`). The extension function `List<Indicator>.toStixBundle()` converts indicator rows into a minimal STIX2.1 bundle of `indicator` objects. The same data-class hierarchy is used for ingest (parsing STIX2 bundles from external feeds) and for the reporting layer's machine-readable export path.
+STIX2 serialization lives in `StixBundle.kt` (in `ioc/`). The extension function `List<Indicator>.toStixBundle()` converts indicator rows into a minimal STIX2.1 bundle of `indicator` objects. Its one caller is the Settings STIX2 export (§6.4). `MvtIndicatorsFeed` parses MVT's campaign STIX2 files with its own parser (`parseStix2`).
+
+### 5.5 Alerts
+
+A finding on an event record (a DNS query, a security-log event, an install-history entry, …) describes something that happened once, so it must not vanish when the next scan no longer sees it. Such a finding gets an `alertKey` (`AlertIdentity.recordKey`: h128 of rule id, fact id, evidence type and matched value — never IOC row ids or feed metadata, so it is stable across an IOC re-sync) and belongs to an `alert` row. The first finding with a key opens the alert in the session's finishing transaction; later findings with the same key attach to it and update `lastActivityAt`. Correlation findings and findings on snapshot records are state findings and get no alert.
+
+- **Counting.** Alerts are counted and listed per group of rule and matched value (`AlertIdentity.groupValue`: the evidence's matched value, else the record's package), so a flood of one indicator or one app shows as one group with a count and cannot bury another. The Dashboard's current-findings count is the latest scan's state findings plus the number of open groups (`OPEN_ALERT_COUNT`).
+- **Closing.** Only a person closes an alert, from the Dashboard's open-alerts card (`OpenAlertsCard`: Close, or Close selected). The button is a `ProtectedButton`, which drops touches delivered while another window covers the app (tapjacking). The close then asks for the device credential (`ConfirmCredential`). `FindingsRepository.close` / `closeGroups` refuse anything but a confirmed credential, or a "no secure lock" result that a re-check of `KeyguardManager.isDeviceSecure` confirms (`DeviceSecurity.credentialOf`); scan deletion in History uses the same rule. A close records `closedWithCredential` and an optional note, and writes one persistent `alert_closed` Timeline row in the same transaction.
+- **Lifetime.** Alerts are never deleted: deleting scans or "Clear all" keeps the alert, its evidence (`evidenceJson`) and the fact it pins. Reports list alert groups, with exact counts and a sample of recent alerts, through `AlertReportSource`.
+
+### 5.6 Timeline
+
+The Timeline screen (`ui/timeline/`, spec §6) shows one union of visible event facts from the telemetry store and visible `forensic_timeline` rows (finding rows, correlation signals, detected changes, live DNS IOC hits, audit rows, privacy-scan entries). `TimelineQueries` builds it as two keyset arms in one `UNION ALL` statement (rows by `startTimestamp`, facts by `telemetry_record.eventTime`), merged in display order by `TimelineDao.page`; nothing is read by `OFFSET` and nothing is capped. Visibility follows the store's rules: a fact needs an observation in a `COMPLETE` scan or a pin.
+
+- **Filters** (`TimelineFilter`): one scan, one package, one telemetry source, a time range, severities, "findings and evidence only", and a search over columns (never over decoded bodies). The view groups by date or by scan (`TimelineGroupMode`), with counts on every header.
+- **Clusters.** A correlation signal shows as one card whose members load on expand, 200 at a time (`ClusterMembers`, §4.2).
+- **Exports.** Plain text and CSV (`TimelineExporter`, §6.3), streamed page by page with the export filter `exportable` set, which leaves the privacy scan's entries out.
 
 ---
 
@@ -416,7 +461,7 @@ The report is split into two independently selectable sections via the `ExportMo
 2. Streams `ReportFormatter.writeScanReport()` through a buffered UTF-8 writer into `androdr_report_<timestamp>.txt.part`, then renames it into place (a failed write leaves nothing behind).
 3. Returns a `FileProvider` URI (`${applicationId}.fileprovider`) that the caller passes to the Android share sheet.
 
-`summary(scan)` is what the History sheet shows (verdict counts and the scan's stored services), and `exportEstimate(scan)` is what the export dialog states (record count, decoded size, and the categories of telemetry included). The report's telemetry is always the scan's own stored records; there is no last-scan cache. Bug-report timeline exports enrich APK hashes from the newest stored live scan's app records (`TelemetryReader.latestLive`, within `APP_ENRICHMENT_MAX_AGE_MS`).
+`summary(scan)` is what the History sheet shows (verdict counts and the scan's stored services), and `exportEstimate(scan)` is what the export dialog states (record count, decoded size, and the categories of telemetry included). The report's telemetry is always the scan's own stored records; there is no last-scan cache. Bug-report analysis (not the export) enriches APK hashes from the newest stored live scan's app records (`TelemetryReader.latestLive`, within `APP_ENRICHMENT_MAX_AGE_MS`, 5 minutes), or from a fresh app collection; enrichment data is never stored under the import.
 
 Logcat capture is scoped to AndroDR's own process (`--pid`) and to a specific list of AndroDR log tags, capped at 500 lines. System-wide logs are never captured. The `FileProvider` path configuration is at `res/xml/file_paths.xml`, which exposes only the `cache/reports/` subdirectory.
 
@@ -426,11 +471,11 @@ Logcat capture is scoped to AndroDR's own process (`--pid`) and to a specific li
 
 ### 6.4 STIX2 export
 
-For forensic tool interoperability, the reporting layer can export findings as a STIX2.1 indicator bundle using `List<Indicator>.toStixBundle()` from `StixBundle.kt`. This allows handoff to threat-intelligence platforms that consume STIX2 without requiring a custom importer.
+For forensic tool interoperability, Settings can export the visible Timeline rows that name a package or an indicator (the first row per distinct package/indicator/hash, streamed through `ForensicTimelineEventDao.visibleAfter`, which leaves out the privacy scan's entries) as a STIX2.1 indicator bundle, using `List<Indicator>.toStixBundle()` from `StixBundle.kt`, written to `cacheDir/reports/androdr_indicators_<timestamp>.stix2.json` and shared through the same `FileProvider`. This allows handoff to threat-intelligence platforms that consume STIX2 without requiring a custom importer.
 
 ### 6.5 Share model
 
-All sharing is user-initiated: the user taps "Export" in the history or bug-report screen, the share sheet appears, and the user chooses a destination. There is no automatic upload path and no background exfiltration route. This is a consequence of Design Principle 4 (chapter 2) and is enforced by construction — `ReportExporter` returns a `Uri` that must be handed to an explicit `Intent.ACTION_SEND`; no code path calls a network API.
+All sharing is user-initiated: the user taps "Export" in the history, import, Timeline or Settings screen, the share sheet appears, and the user chooses a destination. There is no automatic upload path and no background exfiltration route. This is a consequence of Design Principle 4 (chapter 2) and is enforced by construction — `ReportExporter` returns a `Uri` that must be handed to an explicit `Intent.ACTION_SEND`; no code path calls a network API.
 
 ---
 
@@ -438,19 +483,21 @@ All sharing is user-initiated: the user taps "Export" in the history or bug-repo
 
 ### 7.1 DnsVpnService
 
-`DnsVpnService` (in `network/`) extends Android's `VpnService` and implements a local loopback tunnel that intercepts DNS traffic only. When started, it establishes a virtual TUN interface addressed at `10.0.0.2/32`, with a virtual DNS server at `10.0.0.1`. All outbound traffic is routed through the tunnel, but the service only reads and acts on UDP packets whose destination port is 53; all other packets are forwarded without inspection.
+`DnsVpnService` (in `network/`) extends Android's `VpnService` and implements a local loopback tunnel that intercepts DNS traffic only. When started, it establishes a virtual TUN interface addressed at `10.0.0.2/32`, with a virtual DNS server at `10.0.0.1`. The only route is `10.0.0.1/32`, so the tunnel carries only DNS queries sent to that server; all other traffic bypasses it.
 
-The service parses each DNS query, resolves it via a single shared upstream socket, and injects the response back into the TUN interface for the querying app. Matched queries (blocklist or IOC domain hit) receive an NXDOMAIN response in place of a real resolution. DNS events are batched via a `DnsLogBuffer` and flushed to `ScanRepository.logDnsEventsBatch()` periodically, rather than one Room transaction per query, to keep battery impact minimal.
+The service parses each DNS query, resolves it via a single shared upstream socket, and injects the response back into the TUN interface for the querying app. A query matching the static blocklist (`BlocklistManager`) or an IOC domain is logged with a reason; whether it also receives an NXDOMAIN response depends on two settings: `blocklistBlockMode` (default on) and `domainIocBlockMode` (default off, detect-only).
+
+**App attribution.** `DnsQueryAttribution.ownerOf` takes the query packet's source address and port (the app's side of the socket) and asks `ConnectionOwnerResolver`, which calls `ConnectivityManager.getConnectionOwnerUid` (API 29+, a privilege the platform grants the active VPN) and maps the uid to a package (cached per uid). A failed or empty lookup is recorded as unknown (uid -1), never guessed; a uid with no package keeps its uid and is labelled for what it is (for example 1051, the system resolver that queries on apps' behalf, or `system`). Below API 29 every query is unknown. The privacy scan's network evidence (Chapter 12) depends on this attribution. DNS events are batched via a `DnsLogBuffer` and flushed to `ScanRepository.logDnsEventsBatch()` periodically, rather than one Room transaction per query, to keep battery impact minimal.
 
 The upstream address is **the device's own configured resolvers** (issue #303, app version 0.9.0.612+) — never a hardcoded third-party server. `UnderlyingDnsTracker` (same package) answers "what are the device's real, non-VPN DNS resolvers right now?": it takes a synchronous `ConnectivityManager` snapshot at VPN start (so there is no startup blind window) and then follows a `NetworkCallback` restricted to `INTERNET` + `NOT_VPN` + `VALIDATED` networks, so a network Android itself refused to use cannot become the monitor's upstream. It publishes the winning `(network, ordered resolvers)` pair; the most recently reported live network wins and IPv4 entries order before IPv6.
 
 `UpstreamResolver` consumes that pair. Its channel identity is `(network, address)`: the socket is `protect()`ed, bound to the selected network with `Network.bindSocket()`, and `connect()`ed to the resolver, so it is reopened whenever either the network or the address changes (a connected UDP socket pins its source address at `connect()` time). A failed reopen retries with backoff until the selection changes. If no resolvers are known the monitor **aborts at start** or drops queries mid-session — there is no fallback resolver anywhere in the code. The transport is plaintext UDP/53, matching Android's own default when Private DNS is off; with Private DNS (DoT) enabled, queries inside the monitor are still sent in plaintext to those resolvers (see `docs/PRIVACY_POLICY.md`).
 
-IOC enrichment happens at flush time: `ScanRepository.logDnsEventsBatch()` performs a `IndicatorDao.lookup()` for each matched domain to attach campaign name, severity, and description before writing the `ForensicTimelineEvent` row. The bloom-filter path that runs on the VPN hot path returns a lightweight stub; full metadata lives only in the Room `indicators` table.
+IOC enrichment happens at flush time: `ScanRepository.logDnsEventsBatch()` calls `IndicatorResolver.resolveDomainRow()` for each event with a match reason to attach the indicator's attribution before writing the `ForensicTimelineEvent` row. The bloom-filter path that runs on the VPN hot path returns a lightweight stub; full metadata lives only in the Room `indicators` table.
 
 ### 7.2 Integration with the rule engine
 
-`DnsEvent` records carrying a non-null `reason` field are also written as `ForensicTimelineEvent` rows (category `dns_ioc_match`). These rows participate in the forensic timeline and can trigger correlation rules alongside telemetry from scans and bug-report analysis. A rule with `logsource.service: dns_monitor` can fire whether the matched domain arrived via a scan-time IOC check or a real-time DNS interception, because both paths produce identically shaped telemetry.
+`DnsEvent` records carrying a non-null `reason` field are also written as `ForensicTimelineEvent` rows (source `dns_monitor`, category `ioc_match`). These rows appear on the Timeline and are correlation atoms for live scans (§4.2). A rule with `logsource.service: dns_monitor` evaluates live DNS events and imported intrusion-log DNS events alike, because both are projected to the same field map.
 
 A live scan collects each live event once, from per-service watermarks (`event_watermark`, written in the scan's finishing transaction): live DNS rows by `DnsEvent.id` (the first scan starts at the last 24 h; reading by id means a row the log buffer flushes late, with an older timestamp, is never missed), streamed into the writer session in chunks; usage stats by event time, re-read from 5 minutes before the watermark, with Usage Access checked explicitly (`UsageAccess`). A watermark advances on every committed scan whose collection did not fail, even when that service's rules were capability-skipped; it never moves past the scan start, resets when it is ahead of the clock, and stays put on the disk-full fallback. (Known limit of these rules: if the clock jumps forward, a scan runs, and the clock is then corrected by less than the jump, usage events stamped between the corrected time and the bogus watermark minus 5 minutes are never read.) Usage events are store-only facts (C3): a scan writes and deletes no `usage_stats` row, and a re-read event is the same fact, observed once. One usage collection holds at most `UsageStatsScanner.MAX_EVENTS_PER_SCAN` (20,000) events, oldest first; after a long watermark gap the watermark stops at the last event read and the following scans continue from there, so nothing is dropped and no scan loads everything Android keeps at once. (Known limit: the watermark only advances past events read, so 20,000 collapsed events inside one 5-minute re-read window would stall it — over 2,000 apps active in one minute.) Because a stored DNS event is never evaluated again by `append`, each live scan also runs a **late-IOC re-check**: the `dns_monitor` rules re-evaluate the stored live DNS facts of the trailing 24 h (only facts a `COMPLETE` live scan observed, so never the running scan's own facts and never an imported one) through `Session.evaluateStored`. A hit carries `recordId` = the stored fact and `ordinal = -1`, and is kept only when no visible finding for the same `(ruleId, recordId)` exists, so a domain that became an IOC after it was queried fires once.
 
@@ -508,11 +555,11 @@ The pipeline runs in six ordered stages:
 
 2. **Parse.** `BugReportAnalyzer.analyze()` opens the ZIP twice: a pre-pass extracts the `SYSTEM PROPERTIES` section to derive the source device identity (manufacturer and brand via `GetpropParser`), which is needed for OEM-prefix filtering. The main pass calls `DumpsysSectionParser.extractSections()` to carve out the sections each module declared, then runs every module in turn.
 
-3. **Emit telemetry.** Each module returns a `ModuleResult` carrying a list of typed telemetry records (as `Map<String, Any?>`) tagged with a `telemetryService` string, plus typed records. Modules build no Timeline rows (C3 retired `TimelineEvent` and `ModuleResult.timeline`): the import session stores every record as a fact, and the Timeline reads them from the store. `TombstoneParser` and `WakelockParser` produce their own typed records (`TombstoneEvent`, `WakelockAcquisition`). All of these are collected into a `TelemetryBundle` and flow into the SIGMA rule engine alongside `AppTelemetry` and `DeviceTelemetry`. There is no bug-report-specific detection logic in the evaluator itself.
+3. **Emit telemetry.** Each module returns a `ModuleResult` carrying a list of typed telemetry records (as `Map<String, Any?>`) tagged with a `telemetryService` string, plus typed records. Modules build no Timeline rows (C3 retired `TimelineEvent` and `ModuleResult.timeline`): the import session stores every record as a fact, and the Timeline reads them from the store. `TombstoneParser` and `WakelockParser` produce their own typed records (`TombstoneEvent`, `WakelockAcquisition`). Typed records are folded into one `TypedTelemetry` for the whole analysis, projected to `StoreRecord`s by `BugReportRecordBuilders`, and evaluated and stored through the import's writer session (§5.1). Each module stops at `BugreportModule.MAX_RECORDS_PER_MODULE` (200,000) records and reports the truncation. There is no bug-report-specific detection logic in the evaluator itself.
 
-4. **Match.** `SigmaRuleEngine` evaluates rules whose `logsource.service` matches the telemetry service strings emitted by each module (`bugreport`, `tombstone_parser`, `wakelock_parser`, `battery_daily`, `package_install_history`, `platform_compat`, `db_info`, etc.). Any rule in the bundled or remote rule set can fire against bug-report telemetry without any special-casing.
+4. **Match.** `SigmaRuleEngine` evaluates rules whose `logsource.service` matches the telemetry service strings emitted by each module (`accessibility_audit`, `appops_audit`, `receiver_audit`, `adb_audit`, `activity_audit`, `tombstone_parser`, `wakelock_parser`, `battery_daily`, `package_install_history`, `platform_compat`, `db_info`, etc.). Any rule in the bundled or remote rule set can fire against bug-report telemetry without any special-casing.
 
-5. **Display findings.** The bug-report screen shows what was detected, grouped by severity, and links to the Timeline filtered to the import's scan (`timeline?scan=<id>`), where the import's finding rows are shown; until C4's store union the Timeline does not yet list the stored records themselves, which the scan's report and export carry.
+5. **Display findings.** The bug-report screen shows what was detected, grouped by severity, and links to the Timeline filtered to the import's scan (`timeline?scan=<id>`), which shows the import's finding rows together with the stored event records it observed (§5.6); the scan's report and export carry every stored record.
 
 6. **Discard raw.** The original ZIP is not copied or persisted by AndroDR. The parsed records are stored as facts and observations of the import, and its finding rows and signals are written to `forensic_timeline`, all through the import's writer session. When the user deletes a scan from the history screen, its rows and observations are removed (spec §5.1 Delete).
 
@@ -534,15 +581,17 @@ entries, top-level or one directory deep).
 `IntrusionLogAnalyzer` streams all matching entries as one line sequence,
 dedups on the type-shared monotonic `event_id` (first-seen, across files),
 counts malformed lines instead of failing, and maps records to typed
-telemetry: `dns_event` → transient `DnsEvent` values evaluated through the
-existing `dns_monitor` service (existing rules fire unchanged — including on
+telemetry: `dns_event` → `ImportedDnsEvent` (a `DnsEvent` plus the resolved
+IPs) evaluated through the existing `dns_monitor` service (existing rules fire unchanged — including on
 DNS-over-TLS resolutions the VPN monitor cannot observe), `connect_event` →
 `NetworkTelemetry` (`network_monitor`, activated by this feature), and
-`security_event` → `SecurityLogEvent` with a `SecurityLog` tag registry
+`security_event` → `SecurityLogEvent` with a tag registry (`SecurityLogTagRegistry`)
 (`security_log` service; unknown tags are emitted verbatim as
 `unknown_<tag>`). Rules evaluate the complete parsed stream, and every record is
 stored as a fact and an observation of the import (C3: no raw event rows and no
-row caps). Finding rows persist as `ForensicTimelineEvent` with
+row caps). Records reach the import's writer session (§5.1) through
+`IntrusionLogRecordBuilders`, each keyed by its source event
+(`"$type $eventId $eventTime"`). Finding rows persist as `ForensicTimelineEvent` with
 `telemetrySource = INTRUSION_LOG_IMPORT` and `source = "intrusion_log_analysis"`.
 Legacy raw rows (`source = "intrusion_log"`) of pre-store imports carry **no**
 correlation id: stamping a per-type key like `sec:<tag>` unconditionally would
@@ -576,17 +625,18 @@ allow/deny decisions — and was approved on its own merits; see
 
 ## 9. AI rule-authoring pipeline
 
-AndroDR uses an AI-assisted pipeline — implemented as Claude Code skills and slash-commands under `.claude/commands/` and loaded via `.claude/skills/` — to generate and validate SIGMA detection rules from upstream threat-intelligence sources. **External contributors do not need access to this pipeline.** Hand-authored rules following the schema in `third-party/android-sigma-rules/validation/rule-schema.json` go through the same validation gates; see `CONTRIBUTING.md` for the manual path.
+AndroDR uses an AI-assisted pipeline — implemented as Claude Code slash-commands under `.claude/commands/`, plus the `update-rules-e2e` workflow under `.claude/workflows/` — to generate and validate SIGMA detection rules from upstream threat-intelligence sources. **External contributors do not need access to this pipeline.** Hand-authored rules following the schema in `third-party/android-sigma-rules/validation/rule-schema.json` go through the same validation gates; see `CONTRIBUTING.md` for the manual path.
 
 ### 9.1 Pipeline stages
 
-1. **Ingest.** Feed-specific skills parse upstream threat-intelligence sources into a normalized SIR (Structured Indicator Record) format. Six feed ingesters exist, invoked individually or as part of the full cycle:
+1. **Ingest.** Feed-specific skills parse upstream threat-intelligence sources into a normalized SIR (Structured Indicator Record) format. Seven feed ingesters exist, invoked individually or as part of the full cycle:
    - `/update-rules-ingest-abusech` — abuse.ch ThreatFox and MalwareBazaar (Android APK hashes, malicious domains)
    - `/update-rules-ingest-stalkerware` — AmnestyTech/stalkerware-indicators GitHub repository
    - `/update-rules-ingest-asb` — Android Security Bulletins (patched CVEs with severity metadata)
    - `/update-rules-ingest-nvd` — NVD/NIST CVE database filtered to Android-relevant entries
    - `/update-rules-ingest-attack` — MITRE ATT&CK Mobile STIX data (technique identifiers and descriptions)
    - `/update-rules-ingest-amnesty` — AmnestyTech/investigations GitHub repository (mercenary spyware campaigns)
+   - `/update-rules-ingest-prodaft` — PRODAFT malware-ioc GitHub repository (Android-filtered)
 
 2. **Discover.** `/update-rules-discover` autonomously surfaces threat names from vendor-blog RSS feeds and HTML indices without a user-supplied threat name. It produces a list of candidate names for the research stage.
 
@@ -594,12 +644,13 @@ AndroDR uses an AI-assisted pipeline — implemented as Claude Code skills and s
 
 4. **Author.** `/update-rules-author` turns one or more SIRs into candidate SIGMA YAML rules. It applies the bundled rule schema and the current logsource taxonomy to emit rules that the Kotlin engine can evaluate without modification.
 
-5. **Validate.** `/update-rules-validate` runs a five-gate validation pipeline on every candidate rule:
-   - Gate 1 — JSON schema conformance against `rule-schema.json`
-   - Gate 2 — field alignment (all fields referenced in `detection` are recognized logsource fields)
-   - Gate 3 — modifier compliance (all modifiers are in the verified modifier set)
-   - Gate 4 — IOC existence check (any `ioc_lookup` target must resolve to a non-empty indicator database)
-   - Gate 5 — no false-positive on the bundled known-good app list
+5. **Validate.** `/update-rules-validate` runs a six-gate validation pipeline on every candidate rule:
+   - Gate 1 — schema validation (`validation/validate-rule.py` in the rules repo, against `rule-schema.json` and the logsource taxonomy)
+   - Gate 1.2 — decision-manifest structure
+   - Gate 2 — IOC verification (every concrete indicator in the rule is checked against the source SIR)
+   - Gate 3 — duplicate/overlap detection against existing rules
+   - Gate 4 — dry-run evaluation through the programmatic test harness, against fixture records
+   - Gate 5 — LLM self-review (inline, or a separate reviewer agent in the `update-rules-e2e` workflow)
 
 6. **Review.** `/update-rules-review` performs an independent LLM review of the AI-authored rules, checking for detection-logic errors, overly broad conditions, and missing remediation guidance. This is structurally separate from the author agent so that the reviewer cannot be biased by the authoring reasoning trace.
 
@@ -611,7 +662,7 @@ AndroDR uses an AI-assisted pipeline — implemented as Claude Code skills and s
 
 ### 9.3 Rules repository and submodule
 
-The canonical rules repository is `https://github.com/yasirhamza/android-sigma-rules`. It is vendored into AndroDR as a git submodule at `third-party/android-sigma-rules/`. The submodule pointer is intentionally pinned: rules added upstream by the AI pipeline do NOT automatically affect the built APK. The pointer is bumped only when AndroDR needs upstream schema changes (for example, when the pipeline discovers a schema gap and a new field or logsource service is ratified). Bundling new rules into the APK requires copying the rule YAML into `app/src/main/res/raw/` and bumping the submodule.
+The canonical rules repository is `https://github.com/yasirhamza/android-sigma-rules`. It is vendored into AndroDR as a git submodule at `third-party/android-sigma-rules/`. The submodule pointer is intentionally pinned: rules added upstream by the AI pipeline do NOT automatically affect the built APK. The pointer is bumped only when AndroDR needs upstream schema changes (for example, when the pipeline discovers a schema gap and a new field or logsource service is ratified). Bundling new rules into the APK requires copying the rule YAML into `app/src/main/res/raw/`, adding it to `SigmaRuleEngine.BUNDLED_RULE_IDS`, and bumping the submodule. Devices do not wait for that: they fetch the rules repo's signed main on the 12-hour cycle (§4.3).
 
 ---
 
@@ -625,15 +676,14 @@ The canonical rules repository is `https://github.com/yasirhamza/android-sigma-r
 - The IOC resolver and bloom-filter index
 - `ReportFormatter` and `ReportExporter` output correctness
 - `kotlinx.serialization` round-trips for domain models
+- Room DAOs, the telemetry store, writer sessions and the Timeline queries, run under Robolectric against an in-memory database
+- Source-scanning build gates and cross-checks named in this document (`PureEmitterContractTest`, `PrivacyBoundaryTest`, `VocabularyGateTest`, `SingleReportPathTest`, `IocLookupDefinitionsCrossCheckTest`, `RuleManifestIntegrityTest`, …)
 
 Run with `./gradlew testDebugUnitTest`.
 
 ### 10.2 Instrumentation tests
 
-`app/src/androidTest/` contains tests that require an Android runtime:
-- Room DAO contracts for `ScanResult`, `DnsEvent`, and `ForensicTimelineEvent`
-- `DnsVpnService` DNS interception path (requires a VPN-capable emulator image)
-- FileProvider-backed report export and share flows
+`app/src/androidTest/` contains the Room migration tests that need a real SQLite (six tests, from `Migration11To12Test` to `Migration18To19Test`). CI runs them on an API 34 emulator (the `instrumented` job).
 
 Run on a connected device or emulator with `./gradlew connectedDebugAndroidTest`.
 
@@ -643,7 +693,7 @@ Run on a connected device or emulator with `./gradlew connectedDebugAndroidTest`
 
 ### 10.4 Rule validation gates
 
-Every proposed rule change — AI-generated or hand-authored — runs through the five-gate validation pipeline described in §9.1.5 before being merged to the rules repository. The gates run in CI on the `android-sigma-rules` repository.
+AI-generated rules run through the six-gate validation pipeline described in §9.1 step 5. Independently, every pull request to the `android-sigma-rules` repository must pass its `validate.yml` CI (scripted rule, `ioc-data` and manifest checks) before merge; AndroDR's CI is a second guard through the pinned submodule (`RuleManifestIntegrityTest`, `IocDataManifestIntegrityTest`).
 
 ### 10.5 UAT persona testing
 
@@ -681,11 +731,11 @@ Emitters (scanner modules, VPN service, bug-report parsers) produce typed teleme
 
 ### D5. SIGMA compatibility where practical
 
-The rule schema tracks SIGMA semantics for `logsource`, `detection`, `condition`, and modifier syntax. Divergences from upstream SIGMA are limited to Android-specific logsource services (e.g. `service: app_scanner`, `service: dns_event`) and display metadata fields (`triggered_title`, `safe_title`, `icon`, `evidence_type`, `summary_template`, `guidance`) that have no SIGMA equivalent. This keeps the schema legible to security analysts familiar with SIGMA without requiring them to learn a new DSL.
+The rule schema tracks SIGMA semantics for `logsource`, `detection`, `condition`, and modifier syntax. Divergences from upstream SIGMA are limited to Android-specific logsource services (e.g. `service: app_scanner`, `service: dns_monitor`) and display metadata fields (`triggered_title`, `safe_title`, `icon`, `evidence_type`, `summary_template`, `guidance`) that have no SIGMA equivalent. This keeps the schema legible to security analysts familiar with SIGMA without requiring them to learn a new DSL.
 
 ### D6. No cloud backend
 
-All scanning and rule evaluation happens on the device. Indicator updates are unauthenticated fetches from upstream threat-intelligence sources (abuse.ch, AmnestyTech, MITRE, NVD); these requests carry no user data or device identifiers. This posture is load-bearing for GDPR and CCPA compliance: there is no personal data processing on any AndroDR-controlled server because there is no AndroDR-controlled server.
+All scanning and rule evaluation happens on the device. Intel updates are plain HTTPS fetches, with no account or API key, from public sources (the `android-sigma-rules` repo, stalkerware-indicators, MVT, HaGeZi, UAD-ng, Plexus, OSV and CISA KEV); these requests carry no user data or device identifiers. Content from the default rules repo is verified against the owner's signature (§4.3). This posture is load-bearing for GDPR and CCPA compliance: there is no personal data processing on any AndroDR-controlled server because there is no AndroDR-controlled server.
 
 ### D7. Rule engine capabilities
 
@@ -695,17 +745,16 @@ The rule engine supports the following verified capabilities, derived from `Sigm
 - **IOC lookups:** the `ioc_lookup` modifier calls a named lookup lambda (e.g. `package_ioc_db`, `domain_ioc_db`, `cert_hash_ioc_db`) registered in the evaluator's `iocLookups` map. Lookup databases are typed and independently updatable. An unregistered or nameless lookup skips the whole rule (fail-closed — see §4.2).
 - **Evidence providers:** rules can reference named evidence providers (e.g. CVE lists with campaign attribution) that are injected alongside IOC databases. This allows a rule to surface structured remediation evidence rather than a bare match.
 - **Display metadata:** `title`, `severity`, `category`, `evidence_type`, `triggered_title`, `safe_title`, `icon`, `summary_template`, and `guidance` are embedded directly in the rule YAML and surfaced in the UI without any Kotlin changes.
-- **Correlation rules:** a rule may span multiple telemetry services in its condition, correlating findings across the app scanner, DNS monitor, and bug-report analysis pipeline.
-- **Remote rule feeds:** the engine accepts a list of configurable feed URLs; rules are fetched, validated, and merged with the bundled set at runtime. Feed rules can extend or override bundled rules by rule ID.
+- **Correlation rules:** separate correlation documents (`temporal_ordered`, `temporal`, `event_count`) match sequences, co-occurrences or counts of atom-rule matches over timeline atoms — rows and exact-time facts from any service — within a time window (§4.2).
+- **Remote rule feeds:** rules from the default rules repo (signature-verified) and from custom URLs in settings are fetched, parsed, and merged with the bundled set at runtime. Default-repo rules can add rules or replace a bundled rule by id; custom-URL rules can only add new ids.
 
 ### Open architecture work
 
-- Persist all telemetry types to Room for complete forensic export: [#96]
-- Migration of the remaining judgment-kind emitter fields onto rule-computed lookups: [#136] (static enforcement itself is done — `PureEmitterContractTest`)
 - Machine-readable telemetry schema contract: [#137]
+- Intrusion-log finding-to-evidence join (correlation ids for `net:` / `sec:`): [#352]
 - Rule-lineage tooling for the rule-author agent: [#139]
 
-[#96]: https://github.com/yasirhamza/AndroDR/issues/96
+[#352]: https://github.com/yasirhamza/AndroDR/issues/352
 [#139]: https://github.com/yasirhamza/AndroDR/issues/139
 
 ---
@@ -835,7 +884,7 @@ These definitions are the contract for telemetry-store vocabulary. `VocabularyGa
 | **Timeline event** | A timestamped row on the forensic timeline. Comes from (a) every event fact, read in place — never copied; (b) every triggered finding; (c) correlation signals; (d) detected changes (first-seen install, first-seen device-admin grant, live DNS IOC match, alert closure). **Snapshot records never become timeline events.** |
 | **Finding** | Rule output in one scan (`Finding`), referencing the observation it matched. A finding on an event record belongs to an **alert**; every other finding — on a snapshot record, or a correlation finding — is a **state finding**. |
 | **Alert** | The lasting record of an incident: opened by the first finding with its identity, kept across scans, closed only by a person (spec §5.4). |
-| **Provenance** | Where an observation came from: `TelemetrySource` (`LIVE_SCAN`, `BUGREPORT_IMPORT`, `INTRUSION_LOG_IMPORT`). It is not a kind of telemetry. |
+| **Provenance** | Where an observation came from: `TelemetrySource` (`LIVE_SCAN`, `BUGREPORT_IMPORT`, `INTRUSION_LOG_IMPORT`). It is not a kind of telemetry. A fourth value, `PRIVACY_SCAN`, marks only the privacy scan's Timeline entries, never an observation (§12.9). |
 | **Watermark** | Per live event service, the position up to which live events have been collected. The next scan collects from it. |
 
 **Retired phrases.** Two phrases are retired, plus one class.

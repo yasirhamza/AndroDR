@@ -8,7 +8,7 @@ local VPN service, and generates structured security reports.
 
 ## Build requirements
 - **JDK 21** (`java -version` must report 21.x)
-- **Android SDK** with compile SDK 34 and build-tools (set `ANDROID_HOME` or
+- **Android SDK** with compile SDK 36 and build-tools (set `ANDROID_HOME` or
   let `local.properties` point to your SDK)
 - **No API keys or secrets** required; the project compiles and runs fully
   offline

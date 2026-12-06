@@ -1,6 +1,6 @@
 # AndroDR Privacy Policy
 
-_Last updated: 2026-11-11_
+_Last updated: 2026-12-06_
 
 ## Our Philosophy
 
@@ -17,11 +17,13 @@ AndroDR scans your device for security threats:
 - Matches app signing certificates against known malicious certificate hashes
 - Detects apps with dangerous permission combinations
 - Identifies sideloaded apps from untrusted sources
-- Detects accessibility service and device admin abuse
+- Detects accessibility service, notification-listener and device admin abuse
+- Detects apps impersonating well-known brands or system components
 - Optionally monitors DNS queries for connections to known command-and-control servers (**optional** DNS monitoring — you must explicitly enable the local VPN)
 - Audits device security settings (screen lock, bootloader, debug mode, patch level)
 - Runs a privacy scan when you ask for one: it lists the known tracker SDKs (from the Exodus Privacy tracker list) found in each app's code and, if the optional DNS monitor has been on, the tracker domains each app looked up (see "Privacy Scan")
-- Analyzes Android bug reports for spyware indicators (user-initiated only)
+- Analyzes Android bug reports and Advanced Protection intrusion logs for spyware indicators (user-initiated only)
+- Accepts detection-rule and threat-list updates only when they are signed by the maintainer's keys, and warns you if updates stop arriving or fail verification
 - Evaluates detection rules expressed as auditable YAML — detection logic is not hidden inside compiled code
 - Imports and exports STIX2-compatible indicators for interoperability with other forensic tools
 
@@ -34,7 +36,7 @@ All scan data is stored locally in an on-device database. **None of it is ever t
 | Data | Purpose | Storage |
 |------|---------|---------|
 | Installed app list (names, permissions, signing certs) | Scanned for threat detection | On-device Room database |
-| DNS queries (domain names, timestamps) | Checked against domain blocklist | On-device Room database |
+| DNS queries (domain names, timestamps, and the app that made each lookup when Android reports it) | Checked against domain blocklist | On-device Room database |
 | Device security flags | Posture assessment | On-device Room database |
 | Scan results and history | Track security state over time | On-device Room database |
 | Security reports | User-initiated export only | Device storage, shared via Android share sheet |
@@ -57,6 +59,7 @@ All scan data is stored locally in an on-device database. **None of it is ever t
 | `READ_LOGS` | To capture AndroDR's own process log for inclusion in user-initiated security reports. This permission reads only the app's own log output (`logcat --pid`), not system-wide logs. It is used exclusively when you manually export a report. |
 | `MANAGE_EXTERNAL_STORAGE` | To scan external storage for known spyware file artifacts. On Android 11+, scoped storage prevents apps from checking arbitrary file paths without this permission. AndroDR checks a small set of known artifact paths documented in forensic research — it does not browse or index your files. |
 | `PACKAGE_USAGE_STATS` | **Optional.** Adds app open/close events for user-installed apps to the forensic timeline (useful for spotting surveillance apps activating at unusual times). This special permission must be granted manually via Settings → Special access → Usage access; if you don't grant it, the timeline simply omits usage events. If granted, a privacy scan also uses it to tell whether an app's tracker lookups happened while the app was in the background. Usage events stay on-device and are auto-deleted after 30 days; a privacy scan keeps only its background counts, with its other results (see "Privacy Scan"). |
+| `USE_BIOMETRIC` | Lets Android show its own screen-lock confirmation (PIN, pattern, password) before you close alerts or delete audited data (Android 11+). AndroDR never sees your credential. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Android 14+ requires declaring a foreground service type; the DNS monitor's long-running on-device tunnel uses the `specialUse` type because it fits no predefined category. |
 
 ---
@@ -68,21 +71,21 @@ AndroDR fetches publicly available threat intelligence feeds to keep its detecti
 | Feed | Source | What's fetched | Requests per update |
 |------|--------|---------------|-------------------|
 | Stalkerware indicators | AssoEchap/stalkerware-indicators (GitHub) | Known stalkerware package names | 1 HTTP GET |
-| Mercenary spyware domain IOCs | mvt-project/mvt-indicators (GitHub) | Known spyware C2 domains from multiple campaigns (Pegasus, Predator, RCS Lab, etc.) | 1 index fetch + 1 per campaign (~10-20 requests) |
+| Mercenary spyware domain IOCs | mvt-project/mvt-indicators (GitHub); the campaign files it lists are fetched from mvt-project/mvt-indicators, AmnestyTech/investigations or AssoEchap/stalkerware-indicators (GitHub) | Known spyware C2 domains from multiple campaigns (Pegasus, Predator, RCS Lab, etc.) | 1 index fetch + 1 per campaign (~10-20 requests) |
 | Known app database (UAD) | Universal Android Debloater (GitHub) | Legitimate app lists for false positive reduction | 1 HTTP GET |
 | Known app database (Plexus) | Plexus (techlore.tech) | App compatibility data | ~19 paginated requests |
-| ThreatFox indicators | abuse.ch ThreatFox public API | Command-and-control domain indicators | 1 HTTP GET per refresh |
 | Malicious-domain blocklist | HaGeZi Threat Intelligence Feed (GitHub, hagezi/dns-blocklists) | Domain blocklist used by the optional DNS monitor | 1 HTTP GET |
 | Stalkerware cert-hash indicators | AssoEchap/stalkerware-indicators (GitHub) | Cert hashes of known stalkerware signers | 1 HTTP GET |
-| SIGMA detection rules | android-sigma-rules/rules (GitHub) | Rule manifest (`rules.txt`), SHA-256 integrity manifest (`rules.sha256`), then one GET per rule YAML file listed in the manifest. Downloaded rules are integrity-checked against the SHA-256 manifest when it is available; if the integrity manifest cannot be fetched, rules load without the check. | 2 manifests + 1 per rule |
-| Centralized IOC data | android-sigma-rules/rules (GitHub) | Package names, C2 domains, signing-cert hashes, APK hashes, known-good app lists, OEM package prefixes, brand names and domains, campaign data, and the Exodus Privacy tracker list used by the privacy scan, from the repo's `ioc-data/` directory. Each file is used only if it matches the SHA-256 integrity manifest (`ioc-data.sha256`). | 10 HTTP GETs + 1 for the integrity manifest |
+| Signed release index | android-sigma-rules/rules (GitHub) | `release.json` and its signature `release.json.sig`. The app checks the signature against the maintainer's public keys built into the app and refuses an older release than one it has already accepted. Rules and IOC data from this repo are used only if they match this signed index. | 2 HTTP GETs per check (reused for 10 minutes) |
+| SIGMA detection rules | android-sigma-rules/rules (GitHub) | SHA-256 integrity manifest (`rules.sha256`), then one GET per rule YAML file it lists. The manifest is used only if it matches the signed release index, and each rule only if it matches the manifest. If the release cannot be verified, the app keeps the rules it already has. | 1 manifest + 1 per rule |
+| Centralized IOC data | android-sigma-rules/rules (GitHub) | Package names, C2 domains, signing-cert hashes, APK hashes, known-good app lists, OEM package prefixes, brand names and domains, campaign data, and the Exodus Privacy tracker list used by the privacy scan, from the repo's `ioc-data/` directory. Each file is used only if it matches the SHA-256 integrity manifest (`ioc-data.sha256`), and that manifest is used only if it matches the signed release index. | 10 HTTP GETs + 1 for the integrity manifest |
 | CISA Known Exploited Vulnerabilities catalog | cisa.gov | Catalog of actively exploited CVEs, used by the patch-level audit | 1 HTTP GET per refresh |
 | Android vulnerability database (OSV) | osv-vulnerabilities.storage.googleapis.com | Android CVE metadata used by the patch-level audit | 1 HTTP GET per refresh |
-| **Optional:** custom rule URLs | URLs you configure in Settings → Custom Rule Sources | Same SIGMA-rule-feed format as above. Disabled by default; only fetched if you add a URL. | Same as above per configured URL |
+| **Optional:** custom rule URLs | URLs you configure in Settings → Custom Rule Sources | Rule list (`rules.txt`), the SHA-256 manifest (`rules.sha256`) if the source provides one, then one GET per rule. These sources are not signed. Disabled by default; only fetched if you add a URL. | 2 manifests + 1 per rule, per configured URL |
 
-All requests are unauthenticated public HTTP GET requests. No API keys, no authentication tokens, no cookies, and no tracking headers are sent. You can verify this in the source code at `app/src/main/java/com/androdr/ioc/feeds/` and `app/src/main/java/com/androdr/data/repo/CveRepository.kt`.
+All requests are unauthenticated public HTTP GET requests. No API keys, no authentication tokens, no cookies, and no tracking headers are sent. You can verify this in the source code at `app/src/main/java/com/androdr/ioc/feeds/`, `app/src/main/java/com/androdr/ioc/`, `app/src/main/java/com/androdr/sigma/SigmaRuleFeed.kt`, `app/src/main/java/com/androdr/integrity/` and `app/src/main/java/com/androdr/data/repo/CveRepository.kt`.
 
-The app does **not** query the MalwareBazaar API directly (that endpoint requires an authentication key, which the app deliberately does not ship). MalwareBazaar-derived APK hashes reach the app through the "Centralized IOC data" feed above, after review in the public rules repository.
+The app does **not** query the MalwareBazaar API directly (that endpoint requires an authentication key, which the app deliberately does not ship). MalwareBazaar-derived APK hashes reach the app through the "Centralized IOC data" feed above, after review in the public rules repository. The same applies to ThreatFox: the app no longer contacts abuse.ch ThreatFox directly, and ThreatFox indicators reach it through the "Centralized IOC data" feed.
 
 All ingesters run inside a dispatcher that deduplicates indicators across feeds before writing to the on-device database. Each feed is independently auditable in `app/src/main/java/com/androdr/ioc/feeds/`.
 
@@ -143,7 +146,8 @@ When you export a security report, it includes:
 
 - **Device information:** manufacturer, model, Android version, API level, security patch date
 - **Scan results:** flagged apps with package names, risk levels, and reasons
-- **DNS event log:** recent DNS queries with domain names, timestamps, and blocked/allowed status
+- **DNS lookups:** the DNS queries the scan checked, with domain names, timestamps, the app that made each lookup (when known), and blocked/allowed status
+- **Scan telemetry** (unless you choose "Findings only" when exporting): the records the scan collected, such as each installed app's package name, permissions and signing-certificate hash, and the device security settings it checked
 - **Application log:** up to 500 lines of AndroDR's own process log (not system-wide logs)
 
 Exported reports and Timeline exports never contain privacy scan results or the privacy scan's Timeline entries.
@@ -214,7 +218,7 @@ The threat-intelligence feeds AndroDR ingests at runtime are listed in the "Netw
 
 For Google Play's Data Safety section, AndroDR declares:
 
-- **Data collected:** Installed app list (package names, permissions, signing certs — on-device only, never transmitted); device info (model, OS version, security patch level — included in user-initiated reports only); DNS query domain names (only when the optional DNS VPN is enabled — on-device only, auto-deleted after 30 days, except the tracker domains a privacy scan records, which are kept with its results); app usage events (app open/close times for user-installed apps — only if you manually grant Usage Access; on-device only, auto-deleted after 30 days; a privacy scan keeps only background counts); privacy scan results (trackers found in installed apps' code and the tracker domains each app looked up — on-device only, never transmitted, kept until the next privacy scan or "Delete privacy results"); diagnostic info (app-own logcat — included in user-initiated reports only)
+- **Data collected:** Installed app list (package names, permissions, signing certs — on-device only, never transmitted); device info (model, OS version, security patch level — included in user-initiated reports only); DNS query domain names and the app that made each lookup (only when the optional DNS VPN is enabled — on-device only, auto-deleted after 30 days, except the tracker domains a privacy scan records, which are kept with its results); app usage events (app open/close times for user-installed apps — only if you manually grant Usage Access; on-device only, auto-deleted after 30 days; a privacy scan keeps only background counts); privacy scan results (trackers found in installed apps' code and the tracker domains each app looked up — on-device only, never transmitted, kept until the next privacy scan or "Delete privacy results"); diagnostic info (app-own logcat — included in user-initiated reports only)
 - **Data shared:** None — user-initiated report sharing is under user control and not considered "sharing with third parties"
 - **Data encrypted in transit:** No user data is transmitted to the developer. Threat-intelligence downloads use HTTPS. When the optional DNS monitor is enabled, DNS queries are forwarded to your device's own configured DNS resolvers (app versions 0.9.0.615 and later; earlier versions forwarded to Google Public DNS, 8.8.8.8) over standard unencrypted DNS (UDP/53) — the same protocol Android uses by default when Private DNS is off (see "DNS Monitoring" above, including the Private DNS note)
 - **Data encrypted at rest:** Yes — Room database is stored in the app's private directory on Android's encrypted file system (file-based encryption is standard on Android 10+; on Android 8–9 devices it depends on device configuration); cached reports reside in the app's private storage directory
