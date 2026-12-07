@@ -237,7 +237,18 @@ class TelemetryStore @Inject constructor(
     }
 
     companion object {
-        private fun hex(hash: ByteArray): String = hash.joinToString("") { "%02x".format(it) }
+        private const val HEX_DIGITS = "0123456789abcdef"
+
+        /** Lowercase hex, two characters per byte; table-driven (String.format per byte was hot on import). */
+        internal fun hex(hash: ByteArray): String {
+            val chars = CharArray(hash.size * 2)
+            for (i in hash.indices) {
+                val v = hash[i].toInt()
+                chars[2 * i] = HEX_DIGITS[(v shr 4) and 0xF]
+                chars[2 * i + 1] = HEX_DIGITS[v and 0xF]
+            }
+            return String(chars)
+        }
 
         /** `H("src:" + sourceEventKey + "#" + bodyHash)` (spec §5.1 fact identity). */
         private fun keyedFactKey(key: String, bodyHash: ByteArray): ByteArray =
