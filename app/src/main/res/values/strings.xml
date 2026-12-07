@@ -615,4 +615,10 @@
     <string name="privacy_evidence_gone">This result is no longer stored. Run a new privacy scan.</string>
     <string name="privacy_evidence_unreadable">These details could not be read. Try opening them again.</string>
     <string name="privacy_evidence_loading">Loading…</string>
+    <string name="import_time_left_under_minute">less than a minute left</string>
+    <plurals name="import_time_left_minutes">
+        <item quantity="one">about %d min left</item>
+        <item quantity="other">about %d min left</item>
+    </plurals>
+    <string name="import_time_left_hours">about %1$d h %2$d min left</string>
 </resources>
