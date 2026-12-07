@@ -58,23 +58,30 @@ object ImportArchive {
     /**
      * The picked file's size in bytes (#490: the total an import's progress is measured against), or
      * null when unknown: the provider's [OpenableColumns.SIZE], else its asset descriptor's length. A
-     * missing or negative value is unknown, and a provider failure is logged and read as unknown.
+     * missing or negative value is unknown. Each source is guarded on its own, so a provider that
+     * refuses the query (e.g. a SecurityException) still gets the descriptor fallback; a failure is
+     * logged and read as unknown.
      */
-    @Suppress("TooGenericExceptionCaught")
     suspend fun fileSize(context: Context, uri: Uri): Long? = withContext(Dispatchers.IO) {
-        try {
-            val column = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
-                ?.use { c ->
-                    val i = c.getColumnIndex(OpenableColumns.SIZE)
-                    if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
-                }
-            column?.takeIf { it >= 0 }
-                ?: context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }?.takeIf { it >= 0 }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "file size unknown: ${e.javaClass.simpleName}")
-            null
+        val resolver = context.contentResolver
+        sizeAttempt("size column") {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                val i = c.getColumnIndex(OpenableColumns.SIZE)
+                if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
+            }
+        } ?: sizeAttempt("descriptor length") {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
         }
+    }
+
+    /** One size source: a negative or absent value, or a failure (logged), is null; cancellation propagates. */
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun sizeAttempt(source: String, read: () -> Long?): Long? = try {
+        read()?.takeIf { it >= 0 }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "file size unknown from $source: ${e.javaClass.simpleName}")
+        null
     }
 }

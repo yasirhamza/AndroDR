@@ -59,6 +59,36 @@ class ImportArchiveSizeTest {
     }
 
     @Test
+    fun `a failing query still falls back to the descriptor length`() {
+        assertEquals(555L, size(context(null, afdLength = 555L, queryThrows = true)))
+    }
+
+    @Test
+    fun `no size column falls back to the descriptor length`() {
+        val noColumn = mockk<Cursor>(relaxed = true) {
+            every { getColumnIndex(OpenableColumns.SIZE) } returns -1
+            every { moveToFirst() } returns true
+        }
+        assertEquals(321L, size(context(noColumn, afdLength = 321L)))
+    }
+
+    @Test
+    fun `an empty cursor falls back to the descriptor length`() {
+        val empty = mockk<Cursor>(relaxed = true) {
+            every { getColumnIndex(OpenableColumns.SIZE) } returns 0
+            every { moveToFirst() } returns false
+        }
+        assertEquals(654L, size(context(empty, afdLength = 654L)))
+    }
+
+    @Test
+    fun `a failing descriptor after an unknown size gives null instead of failing`() {
+        val ctx = context(cursor(null))
+        every { ctx.contentResolver.openAssetFileDescriptor(any(), "r") } throws SecurityException("denied")
+        assertNull(size(ctx))
+    }
+
+    @Test
     fun `a provider exception gives null instead of failing`() {
         assertNull(size(context(null, queryThrows = true)))
     }
