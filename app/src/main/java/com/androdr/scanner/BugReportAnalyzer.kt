@@ -74,7 +74,10 @@ class BugReportAnalyzer @Inject constructor(
      * through SigmaRuleEngine as well.
      */
     @Suppress("LongMethod", "TooGenericExceptionCaught", "CyclomaticComplexMethod")
-    suspend fun analyze(bugReportUri: Uri): BugReportAnalysisResult = withContext(Dispatchers.IO) {
+    suspend fun analyze(
+        bugReportUri: Uri,
+        progress: ImportProgressTracker? = null,
+    ): BugReportAnalysisResult = withContext(Dispatchers.IO) {
         val moduleTelemetry = mutableListOf<ModuleTelemetry>()
         var tombstoneEvents: List<TombstoneEvent> = emptyList()
         var wakelockEvents: List<WakelockAcquisition> = emptyList()
@@ -135,7 +138,10 @@ class BugReportAnalyzer @Inject constructor(
             sectionModules.flatMap { it.targetSections!! }.toSet() + EXTRA_SECTIONS
 
         if (neededSections.isNotEmpty()) {
-            val stream1 = openBugReportStream(bugReportUri)
+            // Only this pass, the one that reads the report through, feeds progress (#490): the
+            // pre-pass and the raw-module pass re-read the same file, and counting them too would
+            // overshoot the file size.
+            val stream1 = openBugReportStream(bugReportUri, progress)
                 ?: return@withContext BugReportAnalysisResult(moduleTelemetry = moduleTelemetry)
 
             try {
@@ -264,9 +270,11 @@ class BugReportAnalyzer @Inject constructor(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun openBugReportStream(bugReportUri: Uri): InputStream? {
+    private fun openBugReportStream(bugReportUri: Uri, progress: ImportProgressTracker? = null): InputStream? {
         return try {
+            // Counted before buffering, so progress measures compressed file bytes (#490).
             context.contentResolver.openInputStream(bugReportUri)
+                ?.let { s -> progress?.let { p -> CountingInputStream(s, p::onBytes) } ?: s }
         } catch (e: Exception) {
             Log.w(TAG, "Could not open bug report file: ${e.message}")
             null

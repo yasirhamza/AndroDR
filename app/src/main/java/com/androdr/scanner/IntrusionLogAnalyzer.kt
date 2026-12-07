@@ -113,7 +113,11 @@ class IntrusionLogAnalyzer @Inject constructor(
     // Catching Throwable at the import boundary is deliberate (finding 3c): a
     // crafted ZIP can raise an Error, which must not crash the process.
     @Suppress("TooGenericExceptionCaught")
-    suspend fun analyze(uri: Uri, chunks: IntrusionLogChunks): IntrusionLogScan = withContext(Dispatchers.IO) {
+    suspend fun analyze(
+        uri: Uri,
+        chunks: IntrusionLogChunks,
+        progress: ImportProgressTracker? = null,
+    ): IntrusionLogScan = withContext(Dispatchers.IO) {
         // Bounded, validating package -> uid resolver (security M3): rejects
         // junk names without a PackageManager binder call, caps the cache, and
         // stops resolving after too many misses so a crafted export cannot flood
@@ -131,7 +135,9 @@ class IntrusionLogAnalyzer @Inject constructor(
             // failed import, not an empty one — same loud treatment (#356).
             val stream = context.contentResolver.openInputStream(uri)
                 ?: throw IOException("content resolver returned no stream for the selected file")
-            stream.use { s ->
+            // Counted before buffering, so progress measures compressed file bytes (#490).
+            val counted = progress?.let { p -> CountingInputStream(stream, p::onBytes) } ?: stream
+            counted.use { s ->
                 ZipInputStream(s.buffered()).use { zip ->
                     val entrySequence = sequence {
                         var entry = zip.nextEntry
@@ -144,6 +150,7 @@ class IntrusionLogAnalyzer @Inject constructor(
                     val scope = currentCoroutineContext()
                     analyzeEntries(entrySequence, uidResolver, System.currentTimeMillis(), chunks) {
                         scope.ensureActive()
+                        progress?.onRecord()
                     }
                 }
             }

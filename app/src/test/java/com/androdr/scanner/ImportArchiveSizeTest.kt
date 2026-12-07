@@ -1,0 +1,65 @@
+package com.androdr.scanner
+
+import android.content.ContentResolver
+import android.content.Context
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
+import android.net.Uri
+import android.provider.OpenableColumns
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ImportArchiveSizeTest {
+    private val uri = mockk<Uri>(relaxed = true)
+
+    private fun cursor(size: Long?): Cursor = mockk(relaxed = true) {
+        every { getColumnIndex(OpenableColumns.SIZE) } returns 0
+        every { moveToFirst() } returns true
+        every { isNull(0) } returns (size == null)
+        every { getLong(0) } returns (size ?: 0L)
+    }
+
+    private fun context(cursor: Cursor?, afdLength: Long? = null, queryThrows: Boolean = false): Context {
+        val resolver = mockk<ContentResolver>()
+        if (queryThrows) {
+            every { resolver.query(any(), any(), any(), any(), any()) } throws SecurityException("denied")
+        } else {
+            every { resolver.query(any(), any(), any(), any(), any()) } returns cursor
+        }
+        val afd = afdLength?.let { len -> mockk<AssetFileDescriptor>(relaxed = true) { every { length } returns len } }
+        every { resolver.openAssetFileDescriptor(any(), "r") } returns afd
+        return mockk { every { contentResolver } returns resolver }
+    }
+
+    private fun size(ctx: Context) = runBlocking { ImportArchive.fileSize(ctx, uri) }
+
+    @Test
+    fun `a size column of -1 gives null`() {
+        assertNull(size(context(cursor(-1L))))
+    }
+
+    @Test
+    fun `a known size column is returned`() {
+        assertEquals(4_096L, size(context(cursor(4_096L))))
+    }
+
+    @Test
+    fun `a missing size column falls back to the descriptor length`() {
+        assertEquals(777L, size(context(cursor(null), afdLength = 777L)))
+        assertEquals(777L, size(context(null, afdLength = 777L)))
+    }
+
+    @Test
+    fun `an unknown descriptor length gives null`() {
+        assertNull(size(context(cursor(null), afdLength = AssetFileDescriptor.UNKNOWN_LENGTH)))
+    }
+
+    @Test
+    fun `a provider exception gives null instead of failing`() {
+        assertNull(size(context(null, queryThrows = true)))
+    }
+}

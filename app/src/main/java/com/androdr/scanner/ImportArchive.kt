@@ -2,6 +2,7 @@ package com.androdr.scanner
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,5 +53,28 @@ object ImportArchive {
         val central = centralDirectory(context, uri)?.type ?: return streamed
         if (central != streamed) Log.w(TAG, "central directory ($central) and local headers ($streamed) disagree")
         return if (central == streamed) streamed else ArtifactType.UNRECOGNIZED
+    }
+
+    /**
+     * The picked file's size in bytes (#490: the total an import's progress is measured against), or
+     * null when unknown: the provider's [OpenableColumns.SIZE], else its asset descriptor's length. A
+     * missing or negative value is unknown, and a provider failure is logged and read as unknown.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun fileSize(context: Context, uri: Uri): Long? = withContext(Dispatchers.IO) {
+        try {
+            val column = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                ?.use { c ->
+                    val i = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
+                }
+            column?.takeIf { it >= 0 }
+                ?: context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }?.takeIf { it >= 0 }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "file size unknown: ${e.javaClass.simpleName}")
+            null
+        }
     }
 }

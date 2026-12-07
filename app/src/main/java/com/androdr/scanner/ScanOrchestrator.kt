@@ -270,11 +270,14 @@ class ScanOrchestrator @Inject constructor(
      *   import could not be saved (nothing of it is kept).
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun analyzeBugReport(uri: Uri): BugReportAnalyzer.BugReportAnalysisResult =
+    suspend fun analyzeBugReport(
+        uri: Uri,
+        progress: ImportProgressTracker? = null,
+    ): BugReportAnalyzer.BugReportAnalysisResult =
         // CPU work (rules, records, session) off the caller's Main; the lock is outside any transaction (A8 D2).
         scanLock.withWriter { withContext(Dispatchers.Default) {
         initRuleEngine()
-        val result = bugReportAnalyzer.analyze(uri)
+        val result = bugReportAnalyzer.analyze(uri, progress)
         // Capability skips and enrichment failures are recorded on the persisted scan, so the
         // Dashboard partial-scan banner fires.
         val errors = mutableListOf<ScannerFailure>()
@@ -293,6 +296,7 @@ class ScanOrchestrator @Inject constructor(
         val written = try {
             writer.inSession(scan, liveEvents = false, hooks) { session ->
                 appendBugReport(session, result, now)
+                progress?.finishing()
                 requireSaved(session.finish())
             }
         } catch (c: CancellationException) {
@@ -366,12 +370,17 @@ class ScanOrchestrator @Inject constructor(
         data class IntrusionLog(val result: IntrusionLogAnalysisResult) : ArtifactAnalysis
     }
 
-    /** #342: single import entry point — sniff the ZIP, route to the right analyzer. */
-    suspend fun analyzeArtifact(uri: Uri): ArtifactAnalysis = when (sniffArtifact(uri)) {
-        ArtifactType.BUG_REPORT -> ArtifactAnalysis.BugReport(analyzeBugReport(uri))
-        ArtifactType.INTRUSION_LOG -> ArtifactAnalysis.IntrusionLog(analyzeIntrusionLog(uri))
-        ArtifactType.UNRECOGNIZED -> throw UnrecognizedArtifactException()
-    }
+    /**
+     * #342: single import entry point — sniff the ZIP, route to the right analyzer. #490: [progress]
+     * receives the analyzer's compressed bytes (and, for an intrusion log, one record per line); the
+     * sniff is not counted.
+     */
+    suspend fun analyzeArtifact(uri: Uri, progress: ImportProgressTracker? = null): ArtifactAnalysis =
+        when (sniffArtifact(uri)) {
+            ArtifactType.BUG_REPORT -> ArtifactAnalysis.BugReport(analyzeBugReport(uri, progress))
+            ArtifactType.INTRUSION_LOG -> ArtifactAnalysis.IntrusionLog(analyzeIntrusionLog(uri, progress))
+            ArtifactType.UNRECOGNIZED -> throw UnrecognizedArtifactException()
+        }
 
     /**
      * Classifies an imported ZIP (#342 spec §4.1) with [ImportArchive.type] (#418): the bounded stream
@@ -393,7 +402,7 @@ class ScanOrchestrator @Inject constructor(
      * instead of rendering a summary for data that is not in the database.
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun analyzeIntrusionLog(uri: Uri): IntrusionLogAnalysisResult =
+    suspend fun analyzeIntrusionLog(uri: Uri, progress: ImportProgressTracker? = null): IntrusionLogAnalysisResult =
         // CPU work (rules, records, session) off the caller's Main; the lock is outside any transaction (A8 D2).
         scanLock.withWriter { withContext(Dispatchers.Default) {
         initRuleEngine()
@@ -408,8 +417,9 @@ class ScanOrchestrator @Inject constructor(
         val hooks = IntrusionLogHooks(scan, sigmaRuleEngine, sigmaCorrelationEngine)
         try {
             writer.inSession(scan, liveEvents = false, hooks) { session ->
-                val analysis = intrusionLogAnalyzer.analyze(uri, IntrusionLogSessionChunks(session, now))
+                val analysis = intrusionLogAnalyzer.analyze(uri, IntrusionLogSessionChunks(session, now), progress)
                 hooks.errors.addAll(analysis.scannerErrors)
+                progress?.finishing()
                 intrusionLogResult(analysis, requireSaved(session.finish()))
             }
         } catch (c: CancellationException) {
