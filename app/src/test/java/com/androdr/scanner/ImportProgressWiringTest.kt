@@ -15,7 +15,9 @@ import org.robolectric.RobolectricTestRunner
 /**
  * #490: [ScanOrchestrator.analyzeArtifact] threads an [ImportProgressTracker] to the analyzer that
  * runs. Bytes are the compressed file bytes of one read of the file (never the sniff, never a
- * re-read), and the phase is FINISHING once the import is done.
+ * re-read). A bug report turns FINISHING once its analyzer returns, before enrichment, rule
+ * evaluation and the append; an intrusion log (rules run per chunk while reading) just before
+ * session.finish().
  */
 @RunWith(RobolectricTestRunner::class)
 class ImportProgressWiringTest {
@@ -43,18 +45,29 @@ class ImportProgressWiringTest {
     }
 
     @Test
-    fun `a bug report import reports the bytes of one read of the file and ends finishing`() = runBlocking {
+    fun `a bug report import counts one read of the file and finishes once the analyzer returns`() = runBlocking {
         val zip = BugReportFixtures.zipBytes()
         val tracker = ImportProgressTracker(zip.size.toLong(), clock = { 0L })
+        var phaseAtEnrichment: ImportPhase? = null
         mockkObject(ImportArchive)
         try {
             coEvery { ImportArchive.type(any(), any()) } returns ArtifactType.BUG_REPORT
             OrchestratorFixture(engine = IntrusionLogZips.engine(), bugReportAnalyzer = BugReportFixtures.analyzer(zip))
-                .use { f -> f.orchestrator.analyzeArtifact(uri, tracker) }
+                .use { f ->
+                    // Enrichment runs after the analyzer and before rule evaluation and the append:
+                    // the read is over by then, so the phase must already be FINISHING.
+                    coEvery { f.appScanner.collectTelemetry() } answers {
+                        phaseAtEnrichment = tracker.snapshot().phase
+                        emptyList()
+                    }
+                    f.orchestrator.analyzeArtifact(uri, tracker)
+                }
         } finally {
             unmockkObject(ImportArchive)
         }
         val p = tracker.snapshot()
+        assertEquals("finishing starts when the analyzer returns, before rules run", ImportPhase.FINISHING,
+            phaseAtEnrichment)
         assertEquals(ImportPhase.FINISHING, p.phase)
         // The analyzer opens the file more than once (a device-identity pre-pass, then the section
         // pass); counting every pass would overshoot the file size and pin the bar at 100 %.

@@ -278,6 +278,9 @@ class ScanOrchestrator @Inject constructor(
         scanLock.withWriter { withContext(Dispatchers.Default) {
         initRuleEngine()
         val result = bugReportAnalyzer.analyze(uri, progress)
+        // #490: the file is read; enrichment, rule evaluation and the append below are the finishing
+        // phase (an intrusion log's rules run per chunk while reading, so it finishes at session.finish()).
+        progress?.finishing()
         // Capability skips and enrichment failures are recorded on the persisted scan, so the
         // Dashboard partial-scan banner fires.
         val errors = mutableListOf<ScannerFailure>()
@@ -296,7 +299,6 @@ class ScanOrchestrator @Inject constructor(
         val written = try {
             writer.inSession(scan, liveEvents = false, hooks) { session ->
                 appendBugReport(session, result, now)
-                progress?.finishing()
                 requireSaved(session.finish())
             }
         } catch (c: CancellationException) {
