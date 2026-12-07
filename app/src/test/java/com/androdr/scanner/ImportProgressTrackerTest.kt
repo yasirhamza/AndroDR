@@ -73,6 +73,32 @@ class ImportProgressTrackerTest {
         assertEquals(first, t.snapshot().timeLeftMs)
     }
 
+    @Test fun `time left follows the trailing window not the whole history`() {
+        now = 0
+        val t = tracker(3_000_000)
+        repeat(20) { now += 1_000; t.onBytes(100_000); t.snapshot() }
+        repeat(60) { now += 1_000; t.onBytes(1_000); t.snapshot() }
+        // Window holds only the slow phase: 940,000 bytes left at 1,000 B/s = 940 s.
+        // A whole-history rate would give about 36 s.
+        val left = t.snapshot().timeLeftMs!!
+        assertTrue("was $left", kotlin.math.abs((left - 940_000L).toDouble()) <= 2_000.0)
+    }
+
+    private fun timeLeftAt(bytes: Long, elapsedMs: Long): Long? {
+        now = 0
+        val t = tracker(1_000_000)
+        now = elapsedMs
+        t.onBytes(bytes)
+        return t.snapshot().timeLeftMs
+    }
+
+    @Test fun `both time left gates are inclusive at the boundary`() {
+        assertNotNull(timeLeftAt(50_000, 15_000))
+        assertNull(timeLeftAt(49_999, 15_000))
+        assertNull(timeLeftAt(50_000, 14_999))
+        assertNull(timeLeftAt(49_999, 14_999))
+    }
+
     @Test fun `finishing is indeterminate`() {
         now = 0
         val t = tracker(1_000_000)
