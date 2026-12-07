@@ -48,12 +48,16 @@ class BugReportViewModelIntrusionLogTest {
         earliestEventMs = null, latestEventMs = null
     )
 
+    private fun vm(orchestrator: ScanOrchestrator) = BugReportViewModel(
+        controllerFor(orchestrator), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+    )
+
     @Test
     fun `failed persist surfaces an error and no summary card`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             ScanOrchestrator.IntrusionLogPersistException(RuntimeException("db write failed"))
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -73,9 +77,9 @@ class BugReportViewModelIntrusionLogTest {
         val result = IntrusionLogAnalysisResult(
             stats = stats()
         )
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -94,9 +98,9 @@ class BugReportViewModelIntrusionLogTest {
     @Test
     fun `a failed analysis surfaces an error and no summary card`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             IntrusionLogAnalyzer.IntrusionLogAnalysisException(RuntimeException("unreadable zip"))
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -124,9 +128,9 @@ class BugReportViewModelIntrusionLogTest {
         val result = IntrusionLogAnalysisResult(
             stats = stats()
         )
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -136,11 +140,11 @@ class BugReportViewModelIntrusionLogTest {
     @Test
     fun `a bug report import records BUG_REPORT as the analyzed artifact`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.BugReport(
                 BugReportAnalyzer.BugReportAnalysisResult()
             )
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -153,13 +157,13 @@ class BugReportViewModelIntrusionLogTest {
         val result = IntrusionLogAnalysisResult(
             stats = stats()
         )
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
         vm.analyzeUri(mockk<Uri>(relaxed = true))
         assertEquals(ArtifactType.INTRUSION_LOG, vm.analyzedArtifact.value)
 
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             ScanOrchestrator.UnrecognizedArtifactException()
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 

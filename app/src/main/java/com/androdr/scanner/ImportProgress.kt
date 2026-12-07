@@ -1,5 +1,7 @@
 package com.androdr.scanner
 
+import kotlinx.coroutines.CancellationException
+
 /** Smallest fraction done before a time-left estimate is shown. */
 const val TIME_LEFT_MIN_FRACTION = 0.05f
 
@@ -28,6 +30,9 @@ data class ImportProgress(
  * import's worker thread, [snapshot] from a sampler; all state is guarded by one lock.
  * Elapsed time runs from construction. The time-left value is recomputed from samples
  * taken at most once a second and held in between.
+ *
+ * Cancelling is accepted only while reading ([requestCancel]): the finishing write is never cut,
+ * so a cancelled import ends wholly aborted and a finishing one wholly saved.
  */
 class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
     private val total: Long? = totalBytes?.takeIf { it > 0 }
@@ -39,6 +44,7 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
     private var phase = ImportPhase.READING
     private var maxFraction = 0f
     private var timeLeft: Long? = null
+    private var cancelRequested = false
 
     private class Sample(val timeMs: Long, val bytes: Long)
 
@@ -56,8 +62,26 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
         synchronized(lock) { records++ }
     }
 
+    /**
+     * The read is over; the import's finishing write follows. Throws [CancellationException] instead
+     * when a cancel was accepted, so a cancelled import never starts its finishing write.
+     */
     fun finishing() {
-        synchronized(lock) { phase = ImportPhase.FINISHING }
+        synchronized(lock) {
+            if (cancelRequested) throw CancellationException("import cancelled before finishing")
+            phase = ImportPhase.FINISHING
+        }
+    }
+
+    /**
+     * Asks to cancel the import: true (accepted) while reading, false once finishing has begun. A
+     * cancel that landed after the finishing write committed would abort a saved import, removing
+     * its scan but not its alerts, so finishing runs to the end.
+     */
+    fun requestCancel(): Boolean = synchronized(lock) {
+        if (phase == ImportPhase.FINISHING) return false
+        cancelRequested = true
+        true
     }
 
     fun snapshot(): ImportProgress = synchronized(lock) {

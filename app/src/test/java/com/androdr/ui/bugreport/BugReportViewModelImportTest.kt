@@ -50,11 +50,11 @@ class BugReportViewModelImportTest {
         WriteResult(4, 2, 1, state, scan, spaceToFree = space)
 
     private fun orchestratorReturning(result: IntrusionLogAnalysisResult) = mockk<ScanOrchestrator> {
-        coEvery { analyzeArtifact(any()) } returns ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
+        coEvery { analyzeArtifact(any(), any()) } returns ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
     }
 
     private fun vm(orchestrator: ScanOrchestrator, preflight: Preflight) = BugReportViewModel(
-        orchestrator,
+        controllerFor(orchestrator),
         mockk<ImportPreflight> { coEvery { check(any()) } returns preflight },
         mockk(relaxed = true), mockk(relaxed = true),
     )
@@ -67,13 +67,13 @@ class BugReportViewModelImportTest {
         vm.onFilePicked(uri)
 
         assertEquals(PreflightPrompt(uri, 500L, 900L), vm.preflightPrompt.value)
-        coVerify(exactly = 0) { orchestrator.analyzeArtifact(any()) }
+        coVerify(exactly = 0) { orchestrator.analyzeArtifact(any(), any()) }
         assertNull(vm.analyzedArtifact.value)
 
         vm.confirmImportAnyway()
 
         assertNull(vm.preflightPrompt.value)
-        coVerify(exactly = 1) { orchestrator.analyzeArtifact(uri) }
+        coVerify(exactly = 1) { orchestrator.analyzeArtifact(uri, any()) }
         assertNotNull(vm.importCard.value)
     }
 
@@ -92,7 +92,7 @@ class BugReportViewModelImportTest {
         vm.onFilePicked(uri)
         vm.dismissPreflight()
         assertNull(vm.preflightPrompt.value)
-        coVerify(exactly = 0) { orchestrator.analyzeArtifact(any()) }
+        coVerify(exactly = 0) { orchestrator.analyzeArtifact(any(), any()) }
     }
 
     @Test
@@ -101,7 +101,7 @@ class BugReportViewModelImportTest {
         val vm = vm(orchestrator, Preflight.Ok)
         vm.onFilePicked(uri)
         assertNull(vm.preflightPrompt.value)
-        coVerify(exactly = 1) { orchestrator.analyzeArtifact(uri) }
+        coVerify(exactly = 1) { orchestrator.analyzeArtifact(uri, any()) }
     }
 
     @Test
@@ -119,7 +119,7 @@ class BugReportViewModelImportTest {
     @Test
     fun `a bug report card shows bound trips and the evaluate-only space message`() = runTest {
         val orchestrator = mockk<ScanOrchestrator> {
-            coEvery { analyzeArtifact(any()) } returns ScanOrchestrator.ArtifactAnalysis.BugReport(
+            coEvery { analyzeArtifact(any(), any()) } returns ScanOrchestrator.ArtifactAnalysis.BugReport(
                 BugReportAnalyzer.BugReportAnalysisResult(
                     boundTrips = listOf("M: stopped at 9 records"),
                     write = write(TelemetryState.FAILED, space = 123L),
@@ -140,7 +140,7 @@ class BugReportViewModelImportTest {
         vm.onFilePicked(uri)
         assertNotNull(vm.importCard.value)
 
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             ScanOrchestrator.BugReportPersistException(RuntimeException("disk"))
         vm.onFilePicked(uri)
 
@@ -152,7 +152,7 @@ class BugReportViewModelImportTest {
     fun `a preflight that throws asks with an unknown size and invents no free-space figure`() = runTest {
         val orchestrator = orchestratorReturning(IntrusionLogAnalysisResult(stats()))
         val vm = BugReportViewModel(
-            orchestrator,
+            controllerFor(orchestrator),
             mockk<ImportPreflight> { coEvery { check(any()) } throws IllegalStateException("provider gone") },
             mockk(relaxed = true),
             mockk(relaxed = true),
@@ -185,14 +185,93 @@ class BugReportViewModelImportTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Preflight>()
         val checker = mockk<ImportPreflight> { coEvery { check(any()) } coAnswers { gate.await() } }
         val orchestrator = orchestratorReturning(IntrusionLogAnalysisResult(stats()))
-        val vm = BugReportViewModel(orchestrator, checker, mockk(relaxed = true), mockk(relaxed = true))
+        val vm = BugReportViewModel(controllerFor(orchestrator), checker, mockk(relaxed = true), mockk(relaxed = true))
         vm.onFilePicked(uri)
         assertTrue(vm.checkingSize.value)
         vm.onFilePicked(uri)
         gate.complete(Preflight.Ok)
         coVerify(exactly = 1) { checker.check(any()) }
-        coVerify(exactly = 1) { orchestrator.analyzeArtifact(any()) }
+        coVerify(exactly = 1) { orchestrator.analyzeArtifact(any(), any()) }
         assertTrue(!vm.checkingSize.value)
+    }
+
+    @Test
+    fun `a new view model during a running import shows it running`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
+        }
+        val controller = controllerFor(orchestrator)
+        val preflight = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
+        val first = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true))
+        first.onFilePicked(uri)
+
+        // The screen was left and opened again: a new ViewModel over the same app-scoped controller.
+        val second = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true))
+        assertTrue(second.isAnalyzing.value)
+        assertTrue(second.importBusy.value)
+        assertNotNull("the running import's progress is shown", second.progress.value)
+        assertNull(second.importCard.value)
+
+        second.onFilePicked(uri)
+        coVerify(exactly = 1) { orchestrator.analyzeArtifact(any(), any()) }
+
+        gate.complete(
+            ScanOrchestrator.ArtifactAnalysis.IntrusionLog(IntrusionLogAnalysisResult(stats(), write = write()))
+        )
+        assertTrue(!second.isAnalyzing.value)
+        assertNull(second.progress.value)
+        assertNotNull("the finished import's card is shown", second.importCard.value)
+        assertTrue(second.analysisFinished.value)
+        assertEquals(1L, second.importScanId.value)
+    }
+
+    @Test
+    fun `a failing shown-count read shows zero and keeps the import's card`() = runTest {
+        val findings = mockk<com.androdr.data.repo.FindingsRepository>(relaxed = true) {
+            coEvery { shownCount(any()) } throws IllegalStateException("db gone")
+        }
+        val vm = BugReportViewModel(
+            controllerFor(orchestratorReturning(IntrusionLogAnalysisResult(stats(), write = write()))),
+            mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok },
+            mockk(relaxed = true), findings,
+        )
+        vm.onFilePicked(uri)
+        assertEquals(0, vm.shownCount.value)
+        assertNotNull(vm.importCard.value)
+    }
+
+    @Test
+    fun `a new view model shows the last failed import`() = runTest {
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } throws ScanOrchestrator.UnrecognizedArtifactException()
+        }
+        val controller = controllerFor(orchestrator)
+        val preflight = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
+        BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true)).onFilePicked(uri)
+
+        val second = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true))
+        assertTrue(second.errorMessage.value!!.startsWith("Not a recognized artifact"))
+        assertTrue(second.analysisFinished.value)
+    }
+
+    @Test
+    fun `cancelImport cancels the running import and claims no finish`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
+        }
+        val vm = vm(orchestrator, Preflight.Ok)
+        vm.onFilePicked(uri)
+        assertTrue(vm.isAnalyzing.value)
+
+        vm.cancelImport()
+
+        assertTrue(!vm.isAnalyzing.value)
+        assertNull(vm.progress.value)
+        assertTrue("a cancelled import is not a finished one", !vm.analysisFinished.value)
+        assertNull(vm.errorMessage.value)
+        assertNull(vm.importCard.value)
     }
 
     @Test

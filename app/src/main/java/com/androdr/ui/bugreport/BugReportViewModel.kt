@@ -9,7 +9,10 @@ import com.androdr.data.repo.FindingsRepository
 import com.androdr.reporting.ReportExporter
 import com.androdr.scanner.ArtifactType
 import com.androdr.data.store.Preflight
+import com.androdr.scanner.ImportController
 import com.androdr.scanner.ImportPreflight
+import com.androdr.scanner.ImportProgress
+import com.androdr.scanner.ImportState
 import com.androdr.scanner.IntrusionLogStats
 import com.androdr.scanner.ScanOrchestrator
 import com.androdr.sigma.Finding
@@ -27,26 +30,35 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class BugReportViewModel @Inject constructor(
-    private val orchestrator: ScanOrchestrator,
+    private val controller: ImportController,
     private val importPreflight: ImportPreflight,
     private val reportExporter: ReportExporter,
     private val findingsRepository: FindingsRepository,
 ) : ViewModel() {
 
     /**
+     * #490: the import itself runs in the app-scoped [ImportController], so leaving this screen never
+     * cancels it; everything below that describes the import is derived from the controller's state.
+     * A ViewModel created while an import runs therefore shows it running, and one created after an
+     * import ended shows how it ended.
+     */
+    private fun <T> derived(of: (ImportState) -> T): StateFlow<T> =
+        controller.state.map(of).stateIn(viewModelScope, SharingStarted.Eagerly, of(controller.state.value))
+
+    /**
      * The scan the last import was saved as, or null while none has completed. Its records are in
      * the store: the screen links to the Timeline filtered to this scan (C3; the hand-built
      * bug-report timeline is retired), and Export writes this scan's report.
      */
-    private val _importScan = MutableStateFlow<ScanResult?>(null)
-    val importScanId: StateFlow<Long?> = _importScan.map { it?.id }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val importScan: StateFlow<ScanResult?> = derived { (it as? ImportState.Done)?.let(::scanOf) }
+    val importScanId: StateFlow<Long?> = derived { (it as? ImportState.Done)?.let(::scanOf)?.id }
 
     /**
      * The last import's triggered findings, informational ones excluded, paged from its
@@ -61,12 +73,14 @@ class BugReportViewModel @Inject constructor(
         .cachedIn(viewModelScope)
 
     /** How many findings [findings] lists in all (0 while none has completed). */
-    private val _shownCount = MutableStateFlow(0)
-    val shownCount: StateFlow<Int> = _shownCount.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val shownCount: StateFlow<Int> = importScan.mapLatest(::shownCountOf)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     /** Non-null when the most recently analyzed artifact was an intrusion-log import (#342). */
-    private val _intrusionLogSummary = MutableStateFlow<IntrusionLogStats?>(null)
-    val intrusionLogSummary: StateFlow<IntrusionLogStats?> = _intrusionLogSummary.asStateFlow()
+    val intrusionLogSummary: StateFlow<IntrusionLogStats?> = derived {
+        ((it as? ImportState.Done)?.analysis as? ScanOrchestrator.ArtifactAnalysis.IntrusionLog)?.result?.stats
+    }
 
     /**
      * Which artifact the sniffer actually routed the last import to (#356), or
@@ -77,12 +91,16 @@ class BugReportViewModel @Inject constructor(
      * evidence. Reset at the start of every analysis, so a failed import cannot
      * leave the previous artifact's label standing.
      */
-    private val _analyzedArtifact = MutableStateFlow<ArtifactType?>(null)
-    val analyzedArtifact: StateFlow<ArtifactType?> = _analyzedArtifact.asStateFlow()
+    val analyzedArtifact: StateFlow<ArtifactType?> = derived {
+        when ((it as? ImportState.Done)?.analysis) {
+            is ScanOrchestrator.ArtifactAnalysis.BugReport -> ArtifactType.BUG_REPORT
+            is ScanOrchestrator.ArtifactAnalysis.IntrusionLog -> ArtifactType.INTRUSION_LOG
+            null -> null
+        }
+    }
 
     /** What the last import stored: new / already-stored / dropped-duplicate facts, tripped bounds, space notice. */
-    private val _importCard = MutableStateFlow<ImportCard?>(null)
-    val importCard: StateFlow<ImportCard?> = _importCard.asStateFlow()
+    val importCard: StateFlow<ImportCard?> = derived { (it as? ImportState.Done)?.let(::cardOf) }
 
     /** Non-null while the storage preflight waits for the user's "Import anyway" (or cancel). */
     private val _preflightPrompt = MutableStateFlow<PreflightPrompt?>(null)
@@ -92,25 +110,25 @@ class BugReportViewModel @Inject constructor(
     private val _checkingSize = MutableStateFlow(false)
     val checkingSize: StateFlow<Boolean> = _checkingSize.asStateFlow()
 
-    /** The preflight's estimate for the import in progress, carried into its card; null when unknown. */
+    /** The preflight's estimate for the import about to start, carried into its card; null when unknown. */
     private var importEstimate: Long? = null
 
-    private val _isAnalyzing = MutableStateFlow(false)
-    val isAnalyzing: StateFlow<Boolean> = _isAnalyzing.asStateFlow()
+    val isAnalyzing: StateFlow<Boolean> = derived { it is ImportState.Running }
+
+    /** The running import's progress; null unless an import is running. */
+    val progress: StateFlow<ImportProgress?> = derived { (it as? ImportState.Running)?.progress }
 
     /** True while the size check or the analysis runs; the picker is disabled meanwhile. */
-    val importBusy: StateFlow<Boolean> = combine(_checkingSize, _isAnalyzing) { a, b -> a || b }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val importBusy: StateFlow<Boolean> = combine(_checkingSize, isAnalyzing) { a, b -> a || b }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _checkingSize.value || isAnalyzing.value)
 
     /** True once an analysis has finished (success OR failure, NOT cancellation).
      *  Used to render a completion confirmation distinct from the pre-analysis
      *  idle state — the bug in #148 was that the UI couldn't tell those apart. */
-    private val _analysisFinished = MutableStateFlow(false)
-    val analysisFinished: StateFlow<Boolean> = _analysisFinished.asStateFlow()
+    val analysisFinished: StateFlow<Boolean> = derived { it is ImportState.Done || it is ImportState.Failed }
 
     /** Non-null when the most recent analysis threw an unrecoverable error. */
-    private val _errorMessage = MutableStateFlow<String?>(null)
-    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+    val errorMessage: StateFlow<String?> = derived { (it as? ImportState.Failed)?.message }
 
     /** Emits a [Uri] when a report is ready to share; null when idle or after consumption. */
     private val _shareUri = MutableStateFlow<Uri?>(null)
@@ -156,7 +174,7 @@ class BugReportViewModel @Inject constructor(
      */
     @Suppress("TooGenericExceptionCaught")
     fun onFilePicked(uri: Uri) {
-        if (_isAnalyzing.value || _preflightPrompt.value != null || _checkingSize.value) return
+        if (isAnalyzing.value || _preflightPrompt.value != null || _checkingSize.value) return
         _checkingSize.value = true
         viewModelScope.launch {
             try {
@@ -194,61 +212,34 @@ class BugReportViewModel @Inject constructor(
     }
 
     /**
-     * Analyzes the imported artifact zip at the given [uri] — either a bug report
-     * or an Advanced Protection Intrusion Logging export (#342); [ScanOrchestrator.analyzeArtifact]
-     * sniffs which one it is.
-     * Updates [isAnalyzing], [findings], [importScanId], and [intrusionLogSummary] reactively.
+     * Starts importing the artifact zip at the given [uri] — either a bug report or an Advanced
+     * Protection Intrusion Logging export (#342); [ScanOrchestrator.analyzeArtifact] sniffs which one
+     * it is. #490: the import runs in the app-scoped [ImportController]; a pick while one already
+     * runs is ignored. [isAnalyzing], [progress], [findings], [importScanId], [importCard] and
+     * [intrusionLogSummary] follow it.
      */
-    @Suppress("TooGenericExceptionCaught") // Artifact analysis surfaces any IO/parse error to the user.
     fun analyzeUri(uri: Uri) {
-        viewModelScope.launch {
-            _isAnalyzing.value = true
-            _analysisFinished.value = false
-            _errorMessage.value = null
-            _shownCount.value = 0
-            _importScan.value = null
-            _analyzedArtifact.value = null
-            _importCard.value = null
-            try {
-                _intrusionLogSummary.value = null
-                when (val analysis = orchestrator.analyzeArtifact(uri)) {
-                    is ScanOrchestrator.ArtifactAnalysis.BugReport -> {
-                        _importScan.value = analysis.result.write?.scan
-                        _shownCount.value = shownCountOf(analysis.result.write?.scan)
-                        _analyzedArtifact.value = ArtifactType.BUG_REPORT
-                        _importCard.value = ImportCard.from(
-                            analysis.result.write, truncated = false, boundTrips = analysis.result.boundTrips,
-                            estimateBytes = importEstimate, notes = analysis.result.importNotes,
-                        )
-                    }
-                    is ScanOrchestrator.ArtifactAnalysis.IntrusionLog -> {
-                        _importScan.value = analysis.result.write?.scan
-                        _shownCount.value = shownCountOf(analysis.result.write?.scan)
-                        _intrusionLogSummary.value = analysis.result.stats
-                        _analyzedArtifact.value = ArtifactType.INTRUSION_LOG
-                        _importCard.value = ImportCard.from(
-                            analysis.result.write, analysis.result.stats.truncated, emptyList(), importEstimate
-                        )
-                    }
-                }
-                _analysisFinished.value = true
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val raw = e.message ?: e::class.simpleName ?: "Unknown error"
-                // Cap to keep zip/IO exception messages (which often embed
-                // long content:// URIs and stack-frame-like strings) from
-                // overflowing the error card on small screens.
-                _errorMessage.value = if (raw.length > MAX_ERROR_MESSAGE_LEN) {
-                    raw.take(MAX_ERROR_MESSAGE_LEN) + "…"
-                } else {
-                    raw
-                }
-                _analysisFinished.value = true
-            } finally {
-                _isAnalyzing.value = false
-            }
-        }
+        controller.start(uri, importEstimate)
+    }
+
+    /** Stops the running import: nothing from it is saved, and the previous import stays. */
+    fun cancelImport() {
+        controller.cancel()
+    }
+
+    private fun scanOf(done: ImportState.Done): ScanResult? = when (val a = done.analysis) {
+        is ScanOrchestrator.ArtifactAnalysis.BugReport -> a.result.write?.scan
+        is ScanOrchestrator.ArtifactAnalysis.IntrusionLog -> a.result.write?.scan
+    }
+
+    private fun cardOf(done: ImportState.Done): ImportCard? = when (val a = done.analysis) {
+        is ScanOrchestrator.ArtifactAnalysis.BugReport -> ImportCard.from(
+            a.result.write, truncated = false, boundTrips = a.result.boundTrips,
+            estimateBytes = done.estimateBytes, notes = a.result.importNotes,
+        )
+        is ScanOrchestrator.ArtifactAnalysis.IntrusionLog -> ImportCard.from(
+            a.result.write, a.result.stats.truncated, emptyList(), done.estimateBytes
+        )
     }
 
     /**
@@ -258,7 +249,7 @@ class BugReportViewModel @Inject constructor(
      */
     fun exportReport() {
         if (_exporting.value) return
-        val scan = _importScan.value ?: return
+        val scan = importScan.value ?: return
         viewModelScope.launch {
             _exporting.value = true
             try {
@@ -269,7 +260,16 @@ class BugReportViewModel @Inject constructor(
         }
     }
 
-    private suspend fun shownCountOf(scan: ScanResult?): Int = scan?.let { findingsRepository.shownCount(it.id) } ?: 0
+    /** A failed count read shows 0 rather than ending the flow (it used to fail the import's error card). */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun shownCountOf(scan: ScanResult?): Int = try {
+        scan?.let { findingsRepository.shownCount(it.id) } ?: 0
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "shown count unreadable", e)
+        0
+    }
 
     /** Call after the share intent has been launched to reset the URI state. */
     fun onShareConsumed() {
@@ -277,7 +277,6 @@ class BugReportViewModel @Inject constructor(
     }
 
     private companion object {
-        const val MAX_ERROR_MESSAGE_LEN = 280
         const val TAG = "BugReportViewModel"
     }
 }

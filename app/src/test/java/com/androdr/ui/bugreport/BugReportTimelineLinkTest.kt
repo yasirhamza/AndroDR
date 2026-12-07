@@ -45,7 +45,7 @@ class BugReportTimelineLinkTest {
     private val exporter = mockk<ReportExporter>(relaxed = true)
 
     private fun vm(analysis: ScanOrchestrator.ArtifactAnalysis) = BugReportViewModel(
-        mockk { coEvery { analyzeArtifact(any()) } returns analysis },
+        controllerFor(mockk { coEvery { analyzeArtifact(any(), any()) } returns analysis }),
         mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok },
         exporter,
         mockk(relaxed = true),

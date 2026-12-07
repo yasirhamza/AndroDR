@@ -109,4 +109,24 @@ class ImportProgressTrackerTest {
         assertNull(s.fraction)
         assertNull(s.timeLeftMs)
     }
+
+    // #490: a cancel is accepted only while reading. Once finishing has begun the import's finishing
+    // write is under way, and a cancel landing after it committed would delete a saved import's scan
+    // but leave its alerts: neither saved nor aborted.
+    @Test fun `a cancel request is accepted while reading and refused once finishing`() {
+        val reading = tracker(100)
+        assertTrue(reading.requestCancel())
+
+        val finishing = tracker(100)
+        finishing.finishing()
+        assertTrue("finishing cannot be cancelled", !finishing.requestCancel())
+    }
+
+    @Test fun `finishing after an accepted cancel request throws instead of finishing`() {
+        val t = tracker(100)
+        assertTrue(t.requestCancel())
+        val thrown = runCatching { t.finishing() }.exceptionOrNull()
+        assertTrue("cancellation, not $thrown", thrown is kotlinx.coroutines.CancellationException)
+        assertEquals(ImportPhase.READING, t.snapshot().phase)
+    }
 }
