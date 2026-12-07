@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.security.MessageDigest
+import java.util.zip.Deflater
 import kotlin.random.Random
 
 /**
@@ -193,6 +194,42 @@ class TelemetryStoreReimportTest {
         assertResult(s, observed = 1, newFacts = 0, alreadyStored = 1, duplicatesDropped = 0,
             ids = longArrayOf(3), isEvent = all(1, false), observedNow = all(1, true))
         assertEquals(listOf(5L, 5L, 7L, 11L), counts())
+    }
+
+    /** A [Deflater] that counts the bodies it is reset for (the codec resets it once per encode). */
+    private class CountingDeflater : Deflater() {
+        var encodes = 0
+        override fun reset() {
+            encodes++
+            super.reset()
+        }
+    }
+
+    /** Runs [import] with one [CountingDeflater] and returns how many bodies it deflated. */
+    private suspend fun deflatesFor(scanId: Long, records: List<StoreRecord>, capturedAt: Long, live: Boolean): Int {
+        val deflater = CountingDeflater()
+        val counter = OccurrenceCounter()
+        try {
+            records.chunked(chunk).forEachIndexed { i, part ->
+                f.store.persistChunk(
+                    scanId, "network_monitor", src, capturedAt, part, i * chunk, counter, deflater, live,
+                )
+            }
+        } finally {
+            deflater.end()
+        }
+        return deflater.encodes
+    }
+
+    @Test
+    fun `a re-import deflates only the records whose fact is new`() = runBlocking {
+        f.scan(1L)
+        assertEquals(total, deflatesFor(1L, network(total, 111L), 111L, live = false))
+        f.scan(2L)
+        assertEquals(0, deflatesFor(2L, network(total, 222L), 222L, live = false))
+        f.scan(3L)
+        val grown = network(total + EXTRA, 333L)
+        assertEquals(EXTRA, deflatesFor(3L, grown, 333L, live = true))
     }
 
     companion object {

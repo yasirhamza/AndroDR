@@ -38,8 +38,13 @@ data class ChunkResult(
     val observedThisScanByChunkIndex: BooleanArray,
 )
 
-/** One record of a chunk, ready to write. */
-private class Prepared(val body: RecordBody, val fact: TelemetryFact, val isEvent: Boolean, val strippedKeys: Int)
+/**
+ * One record of a chunk, identified but not yet encoded: its body is encoded only when its fact
+ * is new ([TelemetryStore.persistChunk]).
+ */
+private class Prepared(
+    val canonical: String, val fact: TelemetryFact, val isEvent: Boolean, val strippedKeys: Int,
+)
 
 /**
  * Writes telemetry as content ([RecordBody]), facts ([TelemetryFact]) and observations
@@ -61,7 +66,9 @@ class TelemetryStore @Inject constructor(
 
     /**
      * Persists [chunk] (ordinals `firstOrdinal until firstOrdinal + chunk.size`) for [scanId] in
-     * one transaction: bodies → facts → observations, each `INSERT OR IGNORE`. With
+     * one transaction: facts → bodies → observations, each `INSERT OR IGNORE`. Only the records
+     * whose fact this chunk created are encoded (one per body hash); a fact that already exists
+     * already has its body, so a re-import skips the codec and deflate for it. With
      * [liveEvents], an event record whose fact already has a live observation (of a COMPLETE
      * scan) gets no new observation. The caller owns [deflater] and [counter].
      *
@@ -75,10 +82,13 @@ class TelemetryStore @Inject constructor(
         chunk: List<StoreRecord>, firstOrdinal: Int, counter: OccurrenceCounter, deflater: Deflater,
         liveEvents: Boolean,
     ): ChunkResult {
-        val prepared = chunk.map { prepare(service, source, capturedAt, it, counter, deflater) }
+        val prepared = chunk.map { prepare(service, source, capturedAt, it, counter) }
         return db.withTransaction {
-            bodies.insertIgnore(prepared.map { it.body }.distinctBy { HashKeys.key(it.hash) })
+            // Every fact is offered to INSERT OR IGNORE, as before: an ignored insert still uses up
+            // a fact id, so offering only the new ones would change the ids later facts get.
             val (ids, isNew) = factIds(service, prepared)
+            val newBodies = encodeNew(service, prepared, isNew, deflater)
+            if (newBodies.isNotEmpty()) bodies.insertIgnore(newBodies)
             val skip = if (liveEvents) liveObservedEvents(prepared, ids, isNew) else emptySet()
             writeObservations(scanId, service, source, capturedAt, firstOrdinal, prepared, ids, isNew, skip)
         }
@@ -86,14 +96,13 @@ class TelemetryStore @Inject constructor(
 
     private fun prepare(
         service: String, source: TelemetrySource, capturedAt: Long, record: StoreRecord,
-        counter: OccurrenceCounter, deflater: Deflater,
+        counter: OccurrenceCounter,
     ): Prepared {
         val fields = record.fields
         val stripped = codec.strip(fields, source, capturedAt)
         val canonical = codec.canonicalJson(stripped.fields)
         val bodyHash = HashKeys.h128(canonical)
         val eventTime = TaxonomyContract.eventTimeOf(service, fields)
-        val encoded = codec.encode(service, canonical, eventTime != null, deflater)
         val key = record.sourceEventKey
         val factKey = if (key != null) {
             keyedFactKey(key, bodyHash)
@@ -109,8 +118,26 @@ class TelemetryStore @Inject constructor(
             bodyHash = bodyHash,
             firstSource = source, firstCapturedAt = capturedAt, firstStrippedKeys = stripped.strippedKeys,
         )
-        val body = RecordBody(bodyHash, encoded.encoding, encoded.dictVersion, encoded.body, encoded.rawBytes)
-        return Prepared(body, fact, eventTime != null, stripped.strippedKeys)
+        return Prepared(canonical, fact, eventTime != null, stripped.strippedKeys)
+    }
+
+    /**
+     * The encoded bodies of the facts this chunk created ([isNew]), one per body hash. A new fact
+     * can share its body with a stored one; `INSERT OR IGNORE` keeps the stored body.
+     */
+    private fun encodeNew(
+        service: String, prepared: List<Prepared>, isNew: BooleanArray, deflater: Deflater,
+    ): List<RecordBody> {
+        val seen = HashSet<ByteBuffer>()
+        val out = ArrayList<RecordBody>()
+        prepared.forEachIndexed { i, p ->
+            val hash = p.fact.bodyHash
+            if (isNew[i] && seen.add(HashKeys.key(hash))) {
+                val e = codec.encode(service, p.canonical, p.isEvent, deflater)
+                out += RecordBody(hash, e.encoding, e.dictVersion, e.body, e.rawBytes)
+            }
+        }
+        return out
     }
 
     /**
