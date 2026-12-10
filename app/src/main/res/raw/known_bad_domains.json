@@ -77,17 +77,6 @@
     "blockByDefault": false
   },
   {
-    "domain": "1f46k.sbs",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
-  },
-  {
     "domain": "1ztop.work",
     "familyName": "BADBOX 2.0",
     "category": "MALWARE",
@@ -96,39 +85,6 @@
     "description": "BADBOX 2.0 botnet C2 (HUMAN Satori appendix; corroborated by Bitsight sinkhole telemetry).",
     "source": "threat_research",
     "reference": "https://www.humansecurity.com/learn/blog/satori-threat-intelligence-disruption-badbox-2-0/",
-    "blockByDefault": false
-  },
-  {
-    "domain": "2x1.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
-  },
-  {
-    "domain": "3gi8r.sbs",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
-  },
-  {
-    "domain": "3z4.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
     "blockByDefault": false
   },
   {
@@ -482,17 +438,6 @@
     "source": "threat_research",
     "reference": "https://www.welivesecurity.com/en/eset-research/new-spyware-campaigns-target-privacy-conscious-android-users-uae/",
     "blockByDefault": true
-  },
-  {
-    "domain": "aibigdatausa.com",
-    "familyName": "GreedyRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
-    "source": "threat_research",
-    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
-    "blockByDefault": false
   },
   {
     "domain": "alidown3.com",
@@ -1925,17 +1870,6 @@
     "blockByDefault": false
   },
   {
-    "domain": "ctrl.a4e77140e7.com",
-    "familyName": "TgToxic",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TgToxic Android banking trojan C2 domain (ThreatFox, tagged unregistered/PrivaraUnmask, confidence 50-75, first seen 2026-12-02..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
-    "source": "threatfox",
-    "reference": "feed:threatfox#TgToxic",
-    "blockByDefault": false
-  },
-  {
     "domain": "ctrl.a4e77140e7.info",
     "familyName": "TgToxic",
     "category": "MALWARE",
@@ -2739,17 +2673,6 @@
     "blockByDefault": false
   },
   {
-    "domain": "g5k.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
-  },
-  {
     "domain": "g8688808.com",
     "familyName": "ToxicPanda",
     "category": "MALWARE",
@@ -3498,17 +3421,6 @@
     "blockByDefault": true
   },
   {
-    "domain": "iot.pansy.pw",
-    "familyName": "GreedyRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
-    "source": "threat_research",
-    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
-    "blockByDefault": false
-  },
-  {
     "domain": "ipforyou.top",
     "familyName": "BADBOX 2.0",
     "category": "MALWARE",
@@ -3749,17 +3661,6 @@
     "source": "threat_research",
     "reference": "https://blazskufca.com/projects/webos-brightdata/",
     "blockByDefault": true
-  },
-  {
-    "domain": "l9t.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
   },
   {
     "domain": "lb-ndrq4ayq-1h7mf9psqdkb65lv.clb.sg-tencentclb.net",
@@ -4873,28 +4774,6 @@
     "blockByDefault": true
   },
   {
-    "domain": "oss.aibigdatausa.com",
-    "familyName": "GreedyRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
-    "source": "threat_research",
-    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
-    "blockByDefault": false
-  },
-  {
-    "domain": "oss.pansy.pw",
-    "familyName": "GreedyRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
-    "source": "threat_research",
-    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
-    "blockByDefault": false
-  },
-  {
     "domain": "oss.showtimetool.com",
     "familyName": "Midnight Mimosa",
     "category": "MALWARE",
@@ -4914,17 +4793,6 @@
     "description": "Attacker-controlled S3 bucket hosting ToxicPanda 2.0 droppers (exact hostname only \u2014 do NOT block parent amazonaws.com)",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda",
-    "blockByDefault": false
-  },
-  {
-    "domain": "ota.aibigdatausa.com",
-    "familyName": "GreedyRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
-    "source": "threat_research",
-    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
     "blockByDefault": false
   },
   {
@@ -5728,17 +5596,6 @@
     "description": "BADBOX 2.0 botnet C2 (HUMAN Satori appendix; single source).",
     "source": "threat_research",
     "reference": "https://www.humansecurity.com/learn/blog/satori-threat-intelligence-disruption-badbox-2-0/",
-    "blockByDefault": false
-  },
-  {
-    "domain": "s.aibigdatausa.com",
-    "familyName": "GreedyRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
-    "source": "threat_research",
-    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
     "blockByDefault": false
   },
   {
@@ -7117,28 +6974,6 @@
     "blockByDefault": false
   },
   {
-    "domain": "v2.p9a.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
-  },
-  {
-    "domain": "v3.p9a.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Android/Spy.TZRat.A) C2 server that analysed samples contacted (ESET, 2026-12-01).",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
-    "blockByDefault": false
-  },
-  {
     "domain": "v46wd6uramzkmeeo.in",
     "familyName": "Midnight Mimosa",
     "category": "MALWARE",
@@ -7147,17 +6982,6 @@
     "description": "Midnight Mimosa proxyware control host - residential-proxy enrollment (Bitdefender)",
     "source": "threat_research",
     "reference": "https://www.bitdefender.com/en-us/blog/labs/midnight-mimosa-malware",
-    "blockByDefault": false
-  },
-  {
-    "domain": "v5.p9a.xyz",
-    "familyName": "TZRat",
-    "category": "MALWARE",
-    "campaign": "",
-    "severity": "HIGH",
-    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
-    "source": "threat_research",
-    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
     "blockByDefault": false
   },
   {
