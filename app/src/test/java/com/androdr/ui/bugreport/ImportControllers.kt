@@ -1,12 +1,18 @@
 package com.androdr.ui.bugreport
 
+import com.androdr.data.model.ScanResult
+import com.androdr.data.repo.ScanRepository
 import com.androdr.scanner.ImportController
+import io.mockk.coEvery
+import io.mockk.every
 import com.androdr.scanner.ScanOrchestrator
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 
@@ -46,3 +52,23 @@ internal fun cancelControllerScopes() = synchronized(controllerScopes) {
     controllerScopes.forEach { it.cancel() }
     controllerScopes.clear()
 }
+
+/** A saved scan as the store reads it back: [id] (and its timestamp) only. */
+internal fun scanWithId(id: Long) = ScanResult(
+    id = id, timestamp = id, bugReportFindings = emptyList(), riskySideloadCount = 0, knownMalwareCount = 0,
+)
+
+/** A [ScanRepository] whose every scan is saved until its id is added to [deleted] (a History delete). */
+internal class FakeScans {
+    val deleted = MutableStateFlow<Set<Long>>(emptySet())
+    val repo: ScanRepository = mockk {
+        every { savedScan(any()) } answers {
+            val id = firstArg<Long>()
+            deleted.map { if (id in it) null else scanWithId(id) }
+        }
+        coEvery { isSaved(any()) } answers { firstArg<Long>() !in deleted.value }
+    }
+}
+
+/** A [ScanRepository] in which every scan is saved. */
+internal fun savedScans(): ScanRepository = FakeScans().repo

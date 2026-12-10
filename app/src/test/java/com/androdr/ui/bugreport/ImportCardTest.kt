@@ -2,6 +2,8 @@ package com.androdr.ui.bugreport
 
 import com.androdr.data.model.ScanResult
 import com.androdr.data.model.TelemetryState
+import com.androdr.scanner.ImportCard
+import com.androdr.scanner.ImportNotice
 import com.androdr.scanner.ImportPreflight
 import com.androdr.scanner.WriteResult
 import org.junit.Assert.assertEquals

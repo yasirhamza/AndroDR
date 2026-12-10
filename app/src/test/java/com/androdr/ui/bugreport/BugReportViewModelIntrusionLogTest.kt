@@ -53,6 +53,7 @@ class BugReportViewModelIntrusionLogTest {
 
     private fun vm(orchestrator: ScanOrchestrator) = BugReportViewModel(
         controllerFor(orchestrator), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+        savedScans(),
     )
 
     @Test
@@ -154,8 +155,14 @@ class BugReportViewModelIntrusionLogTest {
         assertEquals(ArtifactType.BUG_REPORT, vm.analyzedArtifact.value)
     }
 
+    /**
+     * #490 F3 superseded "a failed analysis clears the previous artifact label": a failed import saves
+     * nothing and the previous import stays, shown under the error card. The label follows the shown
+     * results, so it names the previous import, never the failed file (which has no label at all when
+     * there is no previous import: `a failed analysis surfaces an error and no summary card`).
+     */
     @Test
-    fun `a failed analysis clears the previous artifact label`() = runTest {
+    fun `after a failed analysis the label names only the previous import still shown`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
         val result = IntrusionLogAnalysisResult(
             stats = stats()
@@ -170,9 +177,9 @@ class BugReportViewModelIntrusionLogTest {
             ScanOrchestrator.UnrecognizedArtifactException()
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
-        assertNull(
-            "a stale label would attribute the old artifact's identity to a failed import",
-            vm.analyzedArtifact.value
-        )
+        assertNotNull(vm.errorMessage.value)
+        assertEquals("the label of the previous import, whose results are still shown",
+            ArtifactType.INTRUSION_LOG, vm.analyzedArtifact.value)
+        assertEquals(stats(), vm.intrusionLogSummary.value)
     }
 }

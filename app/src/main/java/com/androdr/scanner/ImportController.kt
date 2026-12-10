@@ -24,11 +24,35 @@ sealed interface ImportState {
     data object Idle : ImportState
     data class Running(val progress: ImportProgress) : ImportState
 
-    /** [estimateBytes]: the storage preflight's estimate the import was started with, for its card. */
-    data class Done(val analysis: ScanOrchestrator.ArtifactAnalysis, val estimateBytes: Long? = null) : ImportState
-    data class Failed(val message: String) : ImportState
-    data object Cancelled : ImportState
+    /**
+     * The import was saved as scan [scanId] (null when no writer session produced a scan). Only the
+     * small summary the screen shows is kept: the [card], which [artifact] was read and, for an
+     * intrusion log, its [intrusionStats]; never the analysis itself (its telemetry bundle), which
+     * would stay in memory for the life of the process. The screen reads the scan back from the store
+     * by its id, so a scan deleted since is gone (#490 F3).
+     */
+    data class Done(
+        val scanId: Long?,
+        val card: ImportCard?,
+        val artifact: ArtifactType,
+        val intrusionStats: IntrusionLogStats? = null,
+    ) : ImportState
+
+    /** The import failed and saved nothing; [previous] is the last saved import, which stays. */
+    data class Failed(val message: String, val previous: Done? = null) : ImportState
+
+    /** The import was cancelled and saved nothing; [previous] is the last saved import, which stays. */
+    data class Cancelled(val previous: Done? = null) : ImportState
 }
+
+/** The last saved import this state shows: a Done, or the one a cancelled or failed import left standing. */
+val ImportState.lastDone: ImportState.Done?
+    get() = when (this) {
+        is ImportState.Done -> this
+        is ImportState.Cancelled -> previous
+        is ImportState.Failed -> previous
+        ImportState.Idle, is ImportState.Running -> null
+    }
 
 /**
  * #490: owns the artifact-import job on the application scope, so leaving the import screen never
@@ -58,17 +82,19 @@ class ImportController @Inject constructor(
 
     /**
      * Starts importing [uri] on the application scope; false (and nothing launched) while an import
-     * runs. [estimateBytes] is the storage preflight's estimate, carried to [ImportState.Done].
+     * runs. [estimateBytes] is the storage preflight's estimate, carried to [ImportState.Done]'s card.
      */
     fun start(uri: Uri, estimateBytes: Long? = null): Boolean {
         synchronized(lock) {
             if (job != null) return false
             tracker = null
             cancelRequested = false
+            // A cancelled or failed import saves nothing, so the last saved import stays (F3).
+            val previous = _state.value.lastDone
             _state.value = ImportState.Running(
                 ImportProgress(ImportPhase.READING, 0L, null, 0L, 0L, null, null, cancellable = true)
             )
-            val launched = scope.launch { run(uri, estimateBytes) }
+            val launched = scope.launch { run(uri, estimateBytes, previous) }
             job = launched
             // Runs even when the job is cancelled before it starts, so the controller is always freed.
             launched.invokeOnCompletion { cause ->
@@ -78,8 +104,8 @@ class ImportController @Inject constructor(
                         // A job that ends normally has already set Done or Failed in run(), so Running with
                         // no cause cannot happen; were it to, Cancelled (the job is gone) beats a screen
                         // stuck on Running.
-                        cause == null || cause is CancellationException -> ImportState.Cancelled
-                        else -> ImportState.Failed(messageOf(cause))
+                        cause == null || cause is CancellationException -> ImportState.Cancelled(previous)
+                        else -> ImportState.Failed(messageOf(cause), previous)
                     }
                 }
                 synchronized(lock) {
@@ -121,13 +147,8 @@ class ImportController @Inject constructor(
         running.cancel()
     }
 
-    /** Done, Failed or Cancelled back to Idle, once the screen has shown it; a running import is left alone. */
-    fun acknowledge() {
-        _state.update { if (it is ImportState.Running) it else ImportState.Idle }
-    }
-
     @Suppress("TooGenericExceptionCaught") // Artifact analysis surfaces any IO/parse error to the user.
-    private suspend fun run(uri: Uri, estimateBytes: Long?) = coroutineScope {
+    private suspend fun run(uri: Uri, estimateBytes: Long?, previous: ImportState.Done?) = coroutineScope {
         val tracker = ImportProgressTracker(fileSize(uri), clock)
         synchronized(lock) {
             if (cancelRequested) tracker.requestCancel()
@@ -142,17 +163,38 @@ class ImportController @Inject constructor(
         }
         try {
             val analysis = orchestrator.analyzeArtifact(uri, tracker)
-            _state.value = ImportState.Done(analysis, estimateBytes)
+            _state.value = doneOf(analysis, estimateBytes)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.value = ImportState.Failed(messageOf(e))
+            _state.value = ImportState.Failed(messageOf(e), previous)
         } finally {
             sampler.cancel()
         }
     }
 
     companion object {
+        /** The small summary of a saved import; [estimateBytes] (the preflight's) reaches its card. */
+        internal fun doneOf(analysis: ScanOrchestrator.ArtifactAnalysis, estimateBytes: Long?): ImportState.Done =
+            when (analysis) {
+                is ScanOrchestrator.ArtifactAnalysis.BugReport -> analysis.result.let { r ->
+                    ImportState.Done(
+                        r.write?.scan?.id,
+                        ImportCard.from(r.write, truncated = false, boundTrips = r.boundTrips,
+                            estimateBytes = estimateBytes, notes = r.importNotes),
+                        ArtifactType.BUG_REPORT,
+                    )
+                }
+                is ScanOrchestrator.ArtifactAnalysis.IntrusionLog -> analysis.result.let { r ->
+                    ImportState.Done(
+                        r.write?.scan?.id,
+                        ImportCard.from(r.write, r.stats.truncated, emptyList(), estimateBytes),
+                        ArtifactType.INTRUSION_LOG,
+                        r.stats,
+                    )
+                }
+            }
+
         /** How often the running import's progress is published (the screen updates at most 4 times a second). */
         const val SAMPLE_INTERVAL_MS = 250L
 

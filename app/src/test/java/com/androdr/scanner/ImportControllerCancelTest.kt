@@ -94,9 +94,9 @@ class ImportControllerCancelTest {
         }
         assertTrue(controller.start(uri))
         val done = awaitEnd() as ImportState.Done
-        val scan = (done.analysis as ScanOrchestrator.ArtifactAnalysis.IntrusionLog).result.write!!.scan
-        assertEquals(3, f.findingsOf(scan.id).size)
-        return scan.id
+        val scanId = done.scanId!!
+        assertEquals(3, f.findingsOf(scanId).size)
+        return scanId
     }
 
     @Test
@@ -118,7 +118,7 @@ class ImportControllerCancelTest {
 
         controller.cancel()
 
-        assertEquals(ImportState.Cancelled, awaitEnd())
+        assertTrue(awaitEnd().isCancelled())
         assertAborted(a, before)
     }
 
@@ -184,7 +184,7 @@ class ImportControllerCancelTest {
         }
         assertTrue(controller.start(uri))
 
-        assertEquals(ImportState.Cancelled, awaitEnd())
+        assertTrue(awaitEnd().isCancelled())
         assertAborted(a, before)
     }
 
@@ -222,7 +222,7 @@ class ImportControllerCancelTest {
         }
         assertTrue(controller.start(uri))
 
-        assertEquals(ImportState.Cancelled, awaitEnd())
+        assertTrue(awaitEnd().isCancelled())
         assertAborted(a, before)
     }
 

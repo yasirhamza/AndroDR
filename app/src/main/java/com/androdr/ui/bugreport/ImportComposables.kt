@@ -22,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.androdr.R
+import com.androdr.scanner.ImportCard
+import com.androdr.scanner.ImportNotice
 
 // The import preflight dialog and the import card (A7c), split from BugReportScreen.
 

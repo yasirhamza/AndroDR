@@ -33,6 +33,7 @@ class ImportControllerTest {
     private val analysis = ScanOrchestrator.ArtifactAnalysis.IntrusionLog(
         IntrusionLogAnalysisResult(IntrusionLogStats(1, 0, 0, 0, 0, null, null))
     )
+    private val done = ImportState.Done(null, null, ArtifactType.INTRUSION_LOG, analysis.result.stats)
 
     private class Rig(val orchestrator: ScanOrchestrator, val controller: ImportController)
 
@@ -84,7 +85,7 @@ class ImportControllerTest {
 
         gate.complete(analysis)
 
-        assertEquals(ImportState.Done(analysis), r.controller.state.value)
+        assertEquals(done, r.controller.state.value)
         assertTrue("the next import may start once one is done", r.controller.start(uri))
     }
 
@@ -103,7 +104,7 @@ class ImportControllerTest {
 
         gate.complete(analysis)
         advanceTimeBy(ImportController.SAMPLE_INTERVAL_MS * 4)
-        assertEquals("a late sample never overwrites the end", ImportState.Done(analysis), r.controller.state.value)
+        assertEquals("a late sample never overwrites the end", done, r.controller.state.value)
     }
 
     @Test
@@ -114,7 +115,7 @@ class ImportControllerTest {
 
         r.controller.cancel()
 
-        assertEquals(ImportState.Cancelled, r.controller.state.value)
+        assertEquals(ImportState.Cancelled(), r.controller.state.value)
         assertTrue("a cancelled import frees the controller", r.controller.start(uri))
     }
 
@@ -131,7 +132,7 @@ class ImportControllerTest {
 
         r.controller.cancel()
 
-        assertEquals(ImportState.Cancelled, r.controller.state.value)
+        assertEquals(ImportState.Cancelled(), r.controller.state.value)
     }
 
     @Test
@@ -149,7 +150,7 @@ class ImportControllerTest {
         assertTrue("the commit runs to the end", r.controller.state.value is ImportState.Running)
 
         gate.complete(analysis)
-        assertEquals(ImportState.Done(analysis), r.controller.state.value)
+        assertEquals(done, r.controller.state.value)
     }
 
     /**
@@ -225,17 +226,36 @@ class ImportControllerTest {
         assertEquals(ImportState.Failed("IllegalArgumentException"), bare.controller.state.value)
     }
 
+    /** F3: a cancelled or failed import keeps the last saved import, which the screen goes on showing. */
     @Test
-    fun `acknowledge returns an ended import to Idle but never a running one`() = runTest {
-        val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
-        val r = rig { gate.await() }
+    fun `a cancelled or failed import carries the last Done as previous`() = runTest {
+        var next: suspend (ImportProgressTracker) -> ScanOrchestrator.ArtifactAnalysis = { analysis }
+        val r = rig { next(it) }
         r.controller.start(uri)
-        r.controller.acknowledge()
-        assertTrue(r.controller.state.value is ImportState.Running)
+        val a = r.controller.state.value as ImportState.Done
 
-        gate.complete(analysis)
-        r.controller.acknowledge()
-        assertEquals(ImportState.Idle, r.controller.state.value)
+        val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        next = { gate.await() }
+        r.controller.start(uri)
+        r.controller.cancel()
+        assertEquals(ImportState.Cancelled(previous = a), r.controller.state.value)
+
+        next = { throw IllegalStateException("bad file") }
+        r.controller.start(uri)
+        assertEquals("a cancel in between does not lose it", ImportState.Failed("bad file", previous = a),
+            r.controller.state.value)
+    }
+
+    /** F3: Done keeps the small summary the screen needs, never the analysis (its telemetry bundle). */
+    @Test
+    fun `Done holds only the small summary, never the analysis`() {
+        val fieldTypes = ImportState.Done::class.java.declaredFields
+            .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.type }.toSet()
+        assertEquals(
+            setOf(java.lang.Long::class.java, ImportCard::class.java, ArtifactType::class.java,
+                IntrusionLogStats::class.java),
+            fieldTypes,
+        )
     }
 
     @Test

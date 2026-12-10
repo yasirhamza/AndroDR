@@ -46,12 +46,14 @@ class BugReportTimelineLinkTest {
         riskySideloadCount = 0, knownMalwareCount = 0)
     private val write = WriteResult(1, 0, 0, TelemetryState.STORED, scan)
     private val exporter = mockk<ReportExporter>(relaxed = true)
+    private val scans = FakeScans()
 
     private fun vm(analysis: ScanOrchestrator.ArtifactAnalysis) = BugReportViewModel(
         controllerFor(mockk { coEvery { analyzeArtifact(any(), any()) } returns analysis }),
         mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok },
         exporter,
         mockk(relaxed = true),
+        scans.repo,
     )
 
     private val bugReport = ScanOrchestrator.ArtifactAnalysis.BugReport(
@@ -83,6 +85,18 @@ class BugReportTimelineLinkTest {
         val vm = vm(bugReport)
         vm.exportReport()
         assertNull(vm.importScanId.value)
+        coVerify(exactly = 0) { exporter.export(any(), any()) }
+    }
+
+    /** F3: Export re-checks that the scan is still saved, so a just-deleted scan is never exported. */
+    @Test
+    fun `export of a scan deleted meanwhile writes nothing`() = runTest {
+        val vm = vm(bugReport)
+        vm.onFilePicked(uri)
+        io.mockk.coEvery { scans.repo.isSaved(42L) } returns false
+
+        vm.exportReport()
+
         coVerify(exactly = 0) { exporter.export(any(), any()) }
     }
 
