@@ -122,6 +122,27 @@ class BugReportViewModel @Inject constructor(
     /** What the shown import stored: new / already-stored / dropped-duplicate facts, tripped bounds, space notice. */
     val importCard: StateFlow<ImportCard?> = shownAs { it?.done?.card }
 
+    /**
+     * True when the results on screen are the PREVIOUS import's: the last import failed or was
+     * stopped, saved nothing, and the one before it stays. The screen then labels them as such and
+     * never words them as the result of the file just picked (a security tool must not imply an
+     * abandoned or unreadable file was checked; #356).
+     */
+    val shownIsPrevious: StateFlow<Boolean> = combine(controller.state, shown, ::isPrevious)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, isPrevious(controller.state.value, shown.value))
+
+    /** When the previous import shown under [shownIsPrevious] was saved (its scan's time); null otherwise. */
+    val previousImportTime: StateFlow<Long?> = combine(controller.state, shown) { state, shown ->
+        shown?.scan?.timestamp?.takeIf { isPrevious(state, shown) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly,
+        shown.value?.scan?.timestamp?.takeIf { isPrevious(controller.state.value, shown.value) })
+
+    /** True after the last import was stopped (cancelled): nothing from it was saved. */
+    val importStopped: StateFlow<Boolean> = derived { it is ImportState.Cancelled }
+
+    private fun isPrevious(state: ImportState, shown: Shown?): Boolean =
+        (state is ImportState.Failed || state is ImportState.Cancelled) && shown != null
+
     /** Non-null while the storage preflight waits for the user's "Import anyway" (or cancel). */
     private val _preflightPrompt = MutableStateFlow<PreflightPrompt?>(null)
     val preflightPrompt: StateFlow<PreflightPrompt?> = _preflightPrompt.asStateFlow()

@@ -210,6 +210,41 @@ class BugReportViewModelImportTest {
         assertEquals(stats(), vm.intrusionLogSummary.value)
         assertTrue("the previous result is shown, not the empty state", vm.analysisFinished.value)
         assertNull(vm.errorMessage.value)
+        assertTrue("it is labelled as the previous import, never as this file's result", vm.shownIsPrevious.value)
+        assertEquals("labelled with when it was saved", 1L, vm.previousImportTime.value)
+        assertTrue(vm.importStopped.value)
+    }
+
+    /** Re-review: the previous import's results are labelled as such only after a failed or stopped import. */
+    @Test
+    fun `shownIsPrevious only after a failed or stopped import with a previous one`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        var next: suspend () -> ScanOrchestrator.ArtifactAnalysis = { throw IllegalStateException("bad zip") }
+        val orchestrator = mockk<ScanOrchestrator> { coEvery { analyzeArtifact(any(), any()) } coAnswers { next() } }
+        val vm = vmWith(controllerFor(orchestrator), Preflight.Ok)
+
+        vm.onFilePicked(uri)
+        assertNotNull("a first import failed", vm.errorMessage.value)
+        assertTrue("no previous import to show", !vm.shownIsPrevious.value)
+
+        next = { gate.await() }
+        vm.onFilePicked(uri)
+        vm.cancelImport()
+        assertTrue(vm.importStopped.value)
+        assertTrue("a first import stopped: still nothing previous", !vm.shownIsPrevious.value)
+        assertNull(vm.previousImportTime.value)
+
+        next = { ScanOrchestrator.ArtifactAnalysis.IntrusionLog(IntrusionLogAnalysisResult(stats(), write = write())) }
+        vm.onFilePicked(uri)
+        assertTrue("a Done is this file's own result", !vm.shownIsPrevious.value)
+        assertTrue(!vm.importStopped.value)
+        assertNull(vm.previousImportTime.value)
+
+        next = { throw IllegalStateException("bad zip") }
+        vm.onFilePicked(uri)
+        assertTrue("failed with a previous import", vm.shownIsPrevious.value)
+        assertEquals(1L, vm.previousImportTime.value)
+        assertTrue(!vm.importStopped.value)
     }
 
     /** F3: a scan deleted in History is gone from this screen too: no card, no link, no export. */

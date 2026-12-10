@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -79,6 +80,9 @@ fun BugReportScreen(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val analysisFinished by viewModel.analysisFinished.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
+    val shownIsPrevious by viewModel.shownIsPrevious.collectAsStateWithLifecycle()
+    val previousImportTime by viewModel.previousImportTime.collectAsStateWithLifecycle()
+    val importStopped by viewModel.importStopped.collectAsStateWithLifecycle()
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
     val shareUri by viewModel.shareUri.collectAsStateWithLifecycle()
     val importCard by viewModel.importCard.collectAsStateWithLifecycle()
@@ -272,6 +276,10 @@ fun BugReportScreen(
                 }
             }
 
+            // A stopped or failed import saved nothing; what follows is the previous import's result
+            // and is labelled so, never as the result of the file just picked (#356).
+            if (!isAnalyzing) previousImportItems(importStopped, shownIsPrevious, previousImportTime)
+
             importCardItem(if (isAnalyzing) null else importCard)
 
             // The import's records are in the store: link to the Timeline filtered to its scan.
@@ -309,7 +317,10 @@ fun BugReportScreen(
                                     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                                 }
                                 Text(
-                                    text = stringResource(R.string.intrusion_log_summary_title),
+                                    text = stringResource(
+                                        if (shownIsPrevious) R.string.intrusion_log_summary_title_previous
+                                        else R.string.intrusion_log_summary_title
+                                    ),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -353,7 +364,8 @@ fun BugReportScreen(
             // Completion confirmation card — analysis succeeded but yielded no triggered findings.
             // Without this card the screen would revert to the idle empty-state and the user
             // could not distinguish success-with-no-signals from "spinner crashed silently".
-            if (!isAnalyzing && analysisFinished && errorMessage == null && !hasResults) {
+            // Never after a stopped or failed import: that file was not checked (#490).
+            if (!isAnalyzing && analysisFinished && errorMessage == null && !hasResults && !shownIsPrevious) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -400,7 +412,7 @@ fun BugReportScreen(
             // Analysis results — at least one triggered SIGMA finding
             if (!isAnalyzing && hasResults) {
                 // Results header names the detected artifact type (#356).
-                analyzedArtifactLabel(analyzedArtifact)?.let { labelRes ->
+                analyzedArtifactLabel(analyzedArtifact, shownIsPrevious)?.let { labelRes ->
                     item {
                         Text(
                             text = stringResource(labelRes),
@@ -555,8 +567,44 @@ private fun ImportTimelineLink(onViewTimeline: () -> Unit, onExport: (() -> Unit
  * list — [BugReportViewModel] only records the two analyzed types.
  */
 @StringRes
-private fun analyzedArtifactLabel(type: ArtifactType?): Int? = when (type) {
-    ArtifactType.BUG_REPORT -> R.string.bugreport_analyzed_bug_report
-    ArtifactType.INTRUSION_LOG -> R.string.bugreport_analyzed_intrusion_log
+private fun analyzedArtifactLabel(type: ArtifactType?, previous: Boolean): Int? = when (type) {
+    ArtifactType.BUG_REPORT ->
+        if (previous) R.string.bugreport_previous_bug_report else R.string.bugreport_analyzed_bug_report
+    ArtifactType.INTRUSION_LOG ->
+        if (previous) R.string.bugreport_previous_intrusion_log else R.string.bugreport_analyzed_intrusion_log
     ArtifactType.UNRECOGNIZED, null -> null
+}
+
+/**
+ * After a stopped import, a neutral "Import stopped" line; above the previous import's results (a stopped
+ * or failed import leaves them standing), a header saying whose results they are and when it was saved.
+ */
+private fun LazyListScope.previousImportItems(stopped: Boolean, previous: Boolean, savedAt: Long?) {
+    if (stopped) {
+        item {
+            Text(
+                text = stringResource(R.string.bugreport_import_stopped),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (previous) {
+        item {
+            val locale = LocalContext.current.resources.configuration.locales[0]
+            Text(
+                text = savedAt?.let {
+                    stringResource(
+                        R.string.bugreport_previous_import_header,
+                        java.text.DateFormat.getDateTimeInstance(
+                            java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, locale
+                        ).format(Date(it)),
+                    )
+                } ?: stringResource(R.string.bugreport_previous_import_header_undated),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }

@@ -113,6 +113,11 @@
     <!-- Names which artifact the sniffer actually routed to, above the findings list -->
     <string name="bugreport_analyzed_bug_report">Analyzed: system diagnostic (bug report)</string>
     <string name="bugreport_analyzed_intrusion_log">Analyzed: intrusion log export</string>
+    <string name="bugreport_previous_bug_report">Previous import: system diagnostic (bug report)</string>
+    <string name="bugreport_previous_intrusion_log">Previous import: intrusion log export</string>
+    <string name="bugreport_previous_import_header">Showing your previous import from %1$s</string>
+    <string name="bugreport_previous_import_header_undated">Showing your previous import</string>
+    <string name="bugreport_import_stopped">Import stopped. Nothing from it was saved.</string>
     <!-- PluralsCandidate: compact completion summary; matches bugreport_finding_count style -->
     <string name="bugreport_error_title">Analysis failed</string>
     <string name="bugreport_error_hint">Reason: %1$s</string>
@@ -265,6 +270,7 @@
     </plurals>
     <string name="import_card_unsaved_levels">Not saved, by severity: %1$s.</string>
     <string name="intrusion_log_summary_title">Intrusion log analyzed</string>
+    <string name="intrusion_log_summary_title_previous">Previous import: intrusion log</string>
     <!-- PluralsCandidate: compact multi-count summary; matches bugreport_finding_count style -->
     <string name="intrusion_log_summary_counts" tools:ignore="PluralsCandidate">%1$d DNS events \u00b7 %2$d connections \u00b7 %3$d security events</string>
     <!-- PluralsCandidate: compact multi-count summary; matches bugreport_finding_count style -->

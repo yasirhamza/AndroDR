@@ -156,13 +156,14 @@ class BugReportViewModelIntrusionLogTest {
     }
 
     /**
-     * #490 F3 superseded "a failed analysis clears the previous artifact label": a failed import saves
-     * nothing and the previous import stays, shown under the error card. The label follows the shown
-     * results, so it names the previous import, never the failed file (which has no label at all when
-     * there is no previous import: `a failed analysis surfaces an error and no summary card`).
+     * #490 F3: a failed import saves nothing and the previous import stays, shown under the error card
+     * and under a "Showing your previous import" header ([BugReportViewModel.shownIsPrevious]); the
+     * screen then words its label and summary as the previous import's, never as the failed file's
+     * (BugReportScreenPreviousImportTest). With no previous import there is no label at all
+     * (`a failed analysis surfaces an error and no summary card`).
      */
     @Test
-    fun `after a failed analysis the label names only the previous import still shown`() = runTest {
+    fun `after a failed analysis earlier results show only as the previous import`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
         val result = IntrusionLogAnalysisResult(
             stats = stats()
@@ -178,8 +179,10 @@ class BugReportViewModelIntrusionLogTest {
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
         assertNotNull(vm.errorMessage.value)
-        assertEquals("the label of the previous import, whose results are still shown",
-            ArtifactType.INTRUSION_LOG, vm.analyzedArtifact.value)
+        // #356 intent, restored: no earlier result may read as the failed file's. Whatever of the previous
+        // import stays on screen comes under the "Showing your previous import" header.
+        assertTrue("previous results are shown only as the previous import", vm.shownIsPrevious.value)
+        assertEquals(ArtifactType.INTRUSION_LOG, vm.analyzedArtifact.value)
         assertEquals(stats(), vm.intrusionLogSummary.value)
     }
 }
