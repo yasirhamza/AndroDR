@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -149,7 +150,8 @@ class ImportController @Inject constructor(
 
     @Suppress("TooGenericExceptionCaught") // Artifact analysis surfaces any IO/parse error to the user.
     private suspend fun run(uri: Uri, estimateBytes: Long?, previous: ImportState.Done?) = coroutineScope {
-        val tracker = ImportProgressTracker(fileSize(uri), clock)
+        // F4: a hostile provider can hold the size query forever, and this scope serves every import.
+        val tracker = ImportProgressTracker(withTimeoutOrNull(FILE_SIZE_TIMEOUT_MS) { fileSize(uri) }, clock)
         synchronized(lock) {
             if (cancelRequested) tracker.requestCancel()
             this@ImportController.tracker = tracker
@@ -197,6 +199,9 @@ class ImportController @Inject constructor(
 
         /** How often the running import's progress is published (the screen updates at most 4 times a second). */
         const val SAMPLE_INTERVAL_MS = 250L
+
+        /** How long the size lookup may take before the import goes on with an unknown total (F4). */
+        const val FILE_SIZE_TIMEOUT_MS = 3_000L
 
         const val MAX_ERROR_MESSAGE_LEN = 280
 

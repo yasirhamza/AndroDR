@@ -9,6 +9,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -178,6 +179,32 @@ class ImportControllerTest {
 
         gate.complete(Unit)
         assertTrue(r.controller.state.value.isCancelled())
+    }
+
+    /**
+     * F4: the size lookup is a provider call a hostile provider can hold forever; the controller runs
+     * on the app scope, so a hung lookup would block every later import. It is given
+     * [ImportController.FILE_SIZE_TIMEOUT_MS], then the import goes on with an unknown total.
+     */
+    @Test
+    fun `a size lookup that never returns gives an unknown total after the timeout`() = runTest {
+        val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        val r = rig { gate.await() }
+        r.controller.fileSize = { awaitCancellation() }
+        r.controller.start(uri)
+
+        advanceTimeBy(ImportController.FILE_SIZE_TIMEOUT_MS - 1)
+        coVerify(exactly = 0) { r.orchestrator.analyzeArtifact(any(), any()) }
+
+        advanceTimeBy(2)
+        runCurrent()
+        coVerify(exactly = 1) { r.orchestrator.analyzeArtifact(any(), any()) }
+        val running = (r.controller.state.value as ImportState.Running).progress
+        assertNull("the total is unknown", running.totalBytes)
+        assertNull("so the bar is indeterminate", running.fraction)
+
+        gate.complete(analysis)
+        assertEquals(done, r.controller.state.value)
     }
 
     /** F1: a cancel before the size lookup returned (no tracker yet) also shows Stopping, and still holds. */

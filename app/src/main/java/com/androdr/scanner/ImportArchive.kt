@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 
@@ -60,9 +61,10 @@ object ImportArchive {
      * null when unknown: the provider's [OpenableColumns.SIZE], else its asset descriptor's length. A
      * missing or negative value is unknown. Each source is guarded on its own, so a provider that
      * refuses the query (e.g. a SecurityException) still gets the descriptor fallback; a failure is
-     * logged and read as unknown.
+     * logged and read as unknown. Runs interruptibly on IO, so a caller's timeout interrupts a lookup
+     * that blocks interruptibly (#490 F4).
      */
-    suspend fun fileSize(context: Context, uri: Uri): Long? = withContext(Dispatchers.IO) {
+    suspend fun fileSize(context: Context, uri: Uri): Long? = runInterruptible(Dispatchers.IO) {
         val resolver = context.contentResolver
         sizeAttempt("size column") {
             resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
@@ -80,6 +82,8 @@ object ImportArchive {
         read()?.takeIf { it >= 0 }
     } catch (e: CancellationException) {
         throw e
+    } catch (e: InterruptedException) {
+        throw e // the lookup timed out: no further source is tried
     } catch (e: Exception) {
         Log.w(TAG, "file size unknown from $source: ${e.javaClass.simpleName}")
         null

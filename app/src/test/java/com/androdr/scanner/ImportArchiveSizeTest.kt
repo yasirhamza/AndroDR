@@ -37,6 +37,24 @@ class ImportArchiveSizeTest {
 
     private fun size(ctx: Context) = runBlocking { ImportArchive.fileSize(ctx, uri) }
 
+    /**
+     * F4: the lookup runs interruptibly, so a caller's timeout interrupts a query blocked in an
+     * interruptible wait; the interrupt ends the lookup (no descriptor fallback is tried after it).
+     */
+    @Test
+    fun `a timed-out lookup is interrupted and tries no further source`() {
+        val never = java.util.concurrent.CountDownLatch(1)
+        val resolver = mockk<ContentResolver>()
+        every { resolver.query(any(), any(), any(), any(), any()) } answers { never.await(); null }
+        every { resolver.openAssetFileDescriptor(any(), "r") } returns null
+        val ctx = mockk<Context> { every { contentResolver } returns resolver }
+
+        val size = runBlocking { kotlinx.coroutines.withTimeoutOrNull(50L) { ImportArchive.fileSize(ctx, uri) } }
+
+        assertNull(size)
+        io.mockk.verify(exactly = 0) { resolver.openAssetFileDescriptor(any(), any()) }
+    }
+
     @Test
     fun `a size column of -1 gives null`() {
         assertNull(size(context(cursor(-1L))))
