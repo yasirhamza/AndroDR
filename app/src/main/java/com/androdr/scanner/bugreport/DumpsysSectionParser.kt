@@ -10,6 +10,9 @@ data class DumpstateSections(val sections: Map<String, String>, val captureTimeM
 class DumpsysSectionParser {
 
     companion object {
+        /** How many lines a read goes between cancellation checks inside a headerless block (#490). */
+        const val CANCEL_CHECK_LINES = 512
+
         // "== dumpstate: 2026-03-28 10:15:30" is the report's own capture time, on the capture
         // device's wall clock with no offset: read with the import's DumpsysClock (ruling R27).
         private val CAPTURE_HEADER =
@@ -58,7 +61,7 @@ class DumpsysSectionParser {
     ): Map<String, String> = extractSectionsAndHeader(stream, serviceNames).sections
 
     /**
-     * [checkCancelled] runs at every section header and throws to stop the read (the importer passes
+     * [checkCancelled] runs at every section header and every [CANCEL_CHECK_LINES] lines, and throws to stop the read (the importer passes
      * its coroutine's `ensureActive`, #490); it changes no result.
      */
     fun extractSectionsAndHeader(
@@ -71,14 +74,17 @@ class DumpsysSectionParser {
         var currentSection: String? = null
         var captureTimeMs: Long? = null
 
+        var lines = 0
         BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
             reader.forEachLine { line ->
+                lines++
                 if (captureTimeMs == null && line.startsWith("==")) {
                     captureTimeMs = parseCaptureHeader(line, clock)
                 }
                 val name = extractServiceName(line)
+                // At every section, and every CANCEL_CHECK_LINES lines inside one (logcat has no headers).
+                if (name != null || lines % CANCEL_CHECK_LINES == 0) checkCancelled()
                 if (name != null) {
-                    checkCancelled()
                     currentSection = if (name in serviceNames) {
                         results[name] = StringBuilder()
                         name
@@ -103,16 +109,19 @@ class DumpsysSectionParser {
         }.getOrNull()
     }
 
-    /** [checkCancelled] runs at every dashed (section) line; see [extractSectionsAndHeader]. */
+    /** [checkCancelled] runs at every dashed (section) line and every [CANCEL_CHECK_LINES] lines. */
     fun extractSystemProperties(stream: InputStream, checkCancelled: () -> Unit = {}): String? {
         val sb = StringBuilder()
         var inSection = false
 
         BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
             var line = reader.readLine()
+            var lines = 0
             while (line != null) {
-                // Every section starts with a dashed line: a cancel ends the read there (#490 F2).
-                if (line.startsWith("-")) checkCancelled()
+                // Every section starts with a dashed line, and a headerless block is checked every
+                // CANCEL_CHECK_LINES lines: a cancel ends the read there (#490 F2).
+                lines++
+                if (line.startsWith("-") || lines % CANCEL_CHECK_LINES == 0) checkCancelled()
                 when {
                     !inSection && SYSTEM_PROPS_HEADER.containsMatchIn(line) -> inSection = true
                     inSection && (isSectionBoundary(line) || SYSTEM_PROPS_HEADER.containsMatchIn(line)) ->

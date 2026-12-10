@@ -221,6 +221,7 @@ class BugReportAnalyzer @Inject constructor(
                     val entrySequence = sequence {
                         var entry = zip.nextEntry
                         while (entry != null) {
+                            ensureActive() // a cancel stops pass 2 at the next entry (#490)
                             if (!entry.isDirectory) {
                                 yield(entry.name to (zip as InputStream))
                             }

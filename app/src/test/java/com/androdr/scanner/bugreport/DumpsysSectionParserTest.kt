@@ -36,6 +36,36 @@ class DumpsysSectionParserTest {
         assertTrue("sections read after the cancel: ${sectionsSeen - cancelledAt!!}", sectionsSeen - cancelledAt!! <= 1)
     }
 
+    /**
+     * Re-review: logcat and event-log blocks have no section headers, so the check also runs every
+     * [DumpsysSectionParser.CANCEL_CHECK_LINES] lines. Over 6,000 headerless lines it runs at every
+     * 512th, so a cancel stops the read within 512 lines of it.
+     */
+    @Test
+    fun `a headerless block is checked every 512 lines`() {
+        val text = "DUMP OF SERVICE s1:\n" + (1..6_000).joinToString("\n") { "logcat line $it" }
+        var checks = 0
+        parser.extractSectionsAndHeader(streamOf(text), setOf("s1"), checkCancelled = { checks++ })
+        assertEquals("one at the header, then one per 512 lines", 1 + 6_001 / 512, checks)
+
+        var calls = 0
+        var cancelledAt: Int? = null
+        val thrown = runCatching {
+            parser.extractSectionsAndHeader(streamOf(text), setOf("s1"), checkCancelled = {
+                calls++
+                if (cancelledAt != null) throw kotlinx.coroutines.CancellationException("cancelled")
+                if (calls == 3) cancelledAt = calls // about line 1,024 of 6,001
+            })
+        }.exceptionOrNull()
+        assertTrue(thrown is kotlinx.coroutines.CancellationException)
+        assertEquals("stopped at the very next check, 512 lines on", cancelledAt!! + 1, calls)
+
+        var propChecks = 0
+        parser.extractSystemProperties(streamOf((1..6_000).joinToString("\n") { "line $it" }),
+            checkCancelled = { propChecks++ })
+        assertEquals(6_000 / 512, propChecks)
+    }
+
     @Test
     fun `a cancel stops the system properties pre-pass at the next section`() {
         // No SYSTEM PROPERTIES section, so without a check the pre-pass reads the whole file.
