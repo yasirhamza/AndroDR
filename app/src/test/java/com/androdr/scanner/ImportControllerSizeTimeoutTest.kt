@@ -43,7 +43,9 @@ class ImportControllerSizeTimeoutTest {
         val released = AtomicBoolean(false)
         var signal: CancellationSignal? = null
         val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
-        val orchestrator = mockk<ScanOrchestrator> { coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() } }
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
+        }
         val scope = CoroutineScope(
             backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler) +
                 SupervisorJob(backgroundScope.coroutineContext.job)

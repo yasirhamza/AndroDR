@@ -242,7 +242,8 @@ class BugReportViewModel @Inject constructor(
 
     /**
      * Starts importing the artifact zip at the given [uri] — either a bug report or an Advanced
-     * Protection Intrusion Logging export (#342); [com.androdr.scanner.ScanOrchestrator.analyzeArtifact] sniffs which one
+     * Protection Intrusion Logging export (#342);
+     * [com.androdr.scanner.ScanOrchestrator.analyzeArtifact] sniffs which one
      * it is. #490: the import runs in the app-scoped [ImportController]; a pick while one already
      * runs is ignored. [isAnalyzing], [progress], [findings], [importScanId], [importCard] and
      * [intrusionLogSummary] follow it.

@@ -65,6 +65,10 @@ class BugReportViewModelImportTest {
         mockk(relaxed = true), mockk(relaxed = true), savedScans(),
     )
 
+    private fun vmOn(controller: ImportController, preflight: ImportPreflight) = BugReportViewModel(
+        controller, preflight, mockk(relaxed = true), mockk(relaxed = true), savedScans(),
+    )
+
     private fun TestScope.vm(orchestrator: ScanOrchestrator, preflight: Preflight) = BugReportViewModel(
         controllerFor(orchestrator),
         mockk<ImportPreflight> { coEvery { check(any()) } returns preflight },
@@ -169,7 +173,9 @@ class BugReportViewModelImportTest {
     @Test
     fun `the error card's message is capped`() = runTest {
         val long = "x".repeat(BugReportViewModel.MAX_ERROR_MESSAGE_LEN + 50)
-        val orchestrator = mockk<ScanOrchestrator> { coEvery { analyzeArtifact(any(), any()) } throws IllegalStateException(long) }
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } throws IllegalStateException(long)
+        }
         val vm = vm(orchestrator, Preflight.Ok)
         vm.onFilePicked(uri)
         assertEquals("x".repeat(BugReportViewModel.MAX_ERROR_MESSAGE_LEN) + "…", vm.errorMessage.value)
@@ -268,7 +274,7 @@ class BugReportViewModelImportTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Preflight>()
         val checker = mockk<ImportPreflight> { coEvery { check(any()) } coAnswers { gate.await() } }
         val orchestrator = orchestratorReturning(IntrusionLogAnalysisResult(stats()))
-        val vm = BugReportViewModel(controllerFor(orchestrator), checker, mockk(relaxed = true), mockk(relaxed = true), savedScans())
+        val vm = vmOn(controllerFor(orchestrator), checker)
         vm.onFilePicked(uri)
         assertTrue(vm.checkingSize.value)
         vm.onFilePicked(uri)
@@ -286,11 +292,11 @@ class BugReportViewModelImportTest {
         }
         val controller = controllerFor(orchestrator)
         val preflight = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
-        val first = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true), savedScans())
+        val first = vmOn(controller, preflight)
         first.onFilePicked(uri)
 
         // The screen was left and opened again: a new ViewModel over the same app-scoped controller.
-        val second = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true), savedScans())
+        val second = vmOn(controller, preflight)
         assertTrue(second.isAnalyzing.value)
         assertTrue(second.importBusy.value)
         assertNotNull("the running import's progress is shown", second.progress.value)
@@ -332,8 +338,8 @@ class BugReportViewModelImportTest {
         }
         val controller = controllerFor(orchestrator)
         val checker = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
-        BugReportViewModel(controller, checker, mockk(relaxed = true), mockk(relaxed = true), savedScans()).onFilePicked(uri)
-        val other = BugReportViewModel(controller, checker, mockk(relaxed = true), mockk(relaxed = true), savedScans())
+        vmOn(controller, checker).onFilePicked(uri)
+        val other = vmOn(controller, checker)
 
         other.onFilePicked(uri)
 
@@ -376,9 +382,9 @@ class BugReportViewModelImportTest {
         }
         val controller = controllerFor(orchestrator)
         val preflight = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
-        BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true), savedScans()).onFilePicked(uri)
+        vmOn(controller, preflight).onFilePicked(uri)
 
-        val second = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true), savedScans())
+        val second = vmOn(controller, preflight)
         assertTrue(second.errorMessage.value!!.startsWith("Not a recognized artifact"))
         assertTrue(second.analysisFinished.value)
     }

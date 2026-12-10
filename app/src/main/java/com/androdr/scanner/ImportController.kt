@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.androdr.di.ApplicationScope
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -184,7 +185,7 @@ class ImportController @Inject constructor(
      * on timeout (or a cancel) the import goes on without it, the provider is told to stop through the
      * CancellationSignal, and the lookup is abandoned to finish or not.
      */
-    @Suppress("TooGenericExceptionCaught") // a failed size lookup is an unknown size
+    @Suppress("TooGenericExceptionCaught", "SwallowedException") // a failed size lookup is an unknown size
     private suspend fun sizeWithin(uri: Uri): Long? {
         val signal = CancellationSignal()
         val lookup = scope.async {
@@ -193,6 +194,8 @@ class ImportController @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // The class only: a provider's message can carry the file's URI.
+                Log.w(TAG, "file size unknown: ${e.javaClass.simpleName}")
                 null
             }
         }
@@ -207,6 +210,8 @@ class ImportController @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "ImportController"
+
         /** The small summary of a saved import; [estimateBytes] (the preflight's) reaches its card. */
         internal fun doneOf(analysis: ScanOrchestrator.ArtifactAnalysis, estimateBytes: Long?): ImportState.Done =
             when (analysis) {
