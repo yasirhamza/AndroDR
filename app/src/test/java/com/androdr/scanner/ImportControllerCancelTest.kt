@@ -10,6 +10,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.spyk
 import io.mockk.unmockkObject
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,10 @@ class ImportControllerCancelTest {
     private val f = OrchestratorFixture(engine = engine, bugReportAnalyzer = BugReportFixtures.analyzer())
     private val uri = mockk<Uri>(relaxed = true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Set by the analyzer (an IO thread) and read by the engine hook (another): volatile. */
+    @Volatile private var armed = false
+    private val cancelsFired = AtomicInteger()
     private val controller = ImportController(f.orchestrator, scope, mockk(relaxed = true)).apply {
         clock = { 0L }
         fileSize = { 10_000L }
@@ -137,10 +142,10 @@ class ImportControllerCancelTest {
 
         // The analyzer's return starts finishing; the next engine call after it is the correlation pass
         // inside the finishing transaction, after committing(), which is where the cancel lands.
-        var armed = false
         every { engine.atomCategories() } answers {
             if (armed) {
                 armed = false
+                cancelsFired.incrementAndGet()
                 controller.cancel()
             }
             callOriginal()
@@ -153,6 +158,7 @@ class ImportControllerCancelTest {
         assertTrue(controller.start(uri))
 
         val end = awaitEnd()
+        assertEquals("the cancel hook fired inside the commit (else this test proves nothing)", 1, cancelsFired.get())
         assertTrue("the commit runs to the end: $end", end is ImportState.Done)
         val b = f.scans().map { it.id }.single { it != a }
         assertEquals("A is intact", before.subList(1, 3), snapshotOf(a).subList(1, 3))
@@ -182,6 +188,27 @@ class ImportControllerCancelTest {
         assertAborted(a, before)
     }
 
+    /**
+     * F8: the commit gate itself, end to end. The cancel reaches only the tracker (the job is never
+     * cancelled, as controller.cancel would), so the import runs on to finishing; committing() must throw,
+     * or B would be saved. The import ends Cancelled, nothing of it is written and A stays as it was.
+     */
+    @Test
+    fun `an accepted cancel alone stops the commit even when the job runs on`() = runBlocking {
+        val a = importA()
+        val before = snapshotOf(a)
+
+        coEvery { f.intrusionLogAnalyzer.analyze(any(), any(), any()) } coAnswers {
+            handOver(secondArg(), "b", listOf(sec(10L), sec(11L)))
+            assertTrue("the cancel is accepted while reading", thirdArg<ImportProgressTracker>().requestCancel())
+            stats(2)
+        }
+        assertTrue(controller.start(uri))
+
+        assertTrue(awaitEnd().isCancelled())
+        assertAborted(a, before)
+    }
+
     @Test
     fun `a cancel on the last read before finishing leaves nothing of the import`() = runBlocking {
         val a = importA()
@@ -198,6 +225,8 @@ class ImportControllerCancelTest {
         assertEquals(ImportState.Cancelled, awaitEnd())
         assertAborted(a, before)
     }
+
+    private fun ImportState.isCancelled() = this is ImportState.Cancelled
 
     private companion object {
         const val WAIT_MS = 20_000L
