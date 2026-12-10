@@ -19,6 +19,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -38,7 +39,6 @@ class BugReportViewModelImportTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After fun tearDown() {
-        cancelControllerScopes()
         Dispatchers.resetMain()
     }
 
@@ -60,12 +60,12 @@ class BugReportViewModelImportTest {
         coEvery { analyzeArtifact(any(), any()) } returns ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
     }
 
-    private fun vmWith(controller: ImportController, preflight: Preflight) = BugReportViewModel(
+    private fun TestScope.vmWith(controller: ImportController, preflight: Preflight) = BugReportViewModel(
         controller, mockk<ImportPreflight> { coEvery { check(any()) } returns preflight },
         mockk(relaxed = true), mockk(relaxed = true), savedScans(),
     )
 
-    private fun vm(orchestrator: ScanOrchestrator, preflight: Preflight) = BugReportViewModel(
+    private fun TestScope.vm(orchestrator: ScanOrchestrator, preflight: Preflight) = BugReportViewModel(
         controllerFor(orchestrator),
         mockk<ImportPreflight> { coEvery { check(any()) } returns preflight },
         mockk(relaxed = true), mockk(relaxed = true), savedScans(),
@@ -179,7 +179,7 @@ class BugReportViewModelImportTest {
                 }
             }
         }
-        val vm = vmWith(runningControllerFor(orchestrator), Preflight.Ok)
+        val vm = vmWith(controllerFor(orchestrator), Preflight.Ok)
         vm.onFilePicked(uri)
         val previous = vm.importCard.value!!
         vm.onFilePicked(uri)
@@ -273,7 +273,7 @@ class BugReportViewModelImportTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
         }
-        val controller = runningControllerFor(orchestrator)
+        val controller = controllerFor(orchestrator)
         val preflight = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
         val first = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true), savedScans())
         first.onFilePicked(uri)
@@ -319,7 +319,7 @@ class BugReportViewModelImportTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
         }
-        val controller = runningControllerFor(orchestrator)
+        val controller = controllerFor(orchestrator)
         val checker = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
         BugReportViewModel(controller, checker, mockk(relaxed = true), mockk(relaxed = true), savedScans()).onFilePicked(uri)
         val other = BugReportViewModel(controller, checker, mockk(relaxed = true), mockk(relaxed = true), savedScans())
@@ -338,7 +338,7 @@ class BugReportViewModelImportTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
         }
-        val controller = runningControllerFor(orchestrator)
+        val controller = controllerFor(orchestrator)
         val prompting = vmWith(controller, Preflight.Tight(estimate = 500L, free = 900L))
         prompting.onFilePicked(uri)
         assertNotNull(prompting.preflightPrompt.value)
@@ -378,7 +378,7 @@ class BugReportViewModelImportTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
         }
-        val vm = vmWith(runningControllerFor(orchestrator), Preflight.Ok)
+        val vm = vmWith(controllerFor(orchestrator), Preflight.Ok)
         vm.onFilePicked(uri)
         assertTrue(vm.isAnalyzing.value)
 
@@ -400,6 +400,16 @@ class BugReportViewModelImportTest {
             !strings.contains("so the records were checked but not stored"))
         val composables = java.io.File("src/main/java/com/androdr/ui/bugreport/ImportComposables.kt").readText()
         assertTrue(composables.contains("import_preflight_title_unknown"))
+    }
+
+    /** F9: every test controller's scope is a backgroundScope child; an unparented one can hang runTest. */
+    @Test
+    fun `source gate - test controllers never run on an unparented scope`() {
+        val helper = listOf("src/test/java", "app/src/test/java").map {
+            java.io.File(it, "com/androdr/ui/bugreport/ImportControllers.kt")
+        }.first { it.isFile }.readText()
+        assertTrue("no SupervisorJob without a parent", !helper.contains("SupervisorJob()"))
+        assertTrue("no @After scope cleanup list", !helper.contains("controllerScopes"))
     }
 
     @Test

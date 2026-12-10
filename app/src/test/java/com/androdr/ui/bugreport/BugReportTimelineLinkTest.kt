@@ -17,6 +17,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -37,7 +38,6 @@ class BugReportTimelineLinkTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After fun tearDown() {
-        cancelControllerScopes()
         Dispatchers.resetMain()
     }
 
@@ -48,7 +48,7 @@ class BugReportTimelineLinkTest {
     private val exporter = mockk<ReportExporter>(relaxed = true)
     private val scans = FakeScans()
 
-    private fun vm(analysis: ScanOrchestrator.ArtifactAnalysis) = BugReportViewModel(
+    private fun TestScope.vm(analysis: ScanOrchestrator.ArtifactAnalysis) = BugReportViewModel(
         controllerFor(mockk { coEvery { analyzeArtifact(any(), any()) } returns analysis }),
         mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok },
         exporter,

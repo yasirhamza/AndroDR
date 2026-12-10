@@ -11,6 +11,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -41,7 +42,6 @@ class BugReportViewModelIntrusionLogTest {
 
     @After
     fun tearDown() {
-        cancelControllerScopes()
         Dispatchers.resetMain()
     }
 
@@ -51,7 +51,7 @@ class BugReportViewModelIntrusionLogTest {
         earliestEventMs = null, latestEventMs = null
     )
 
-    private fun vm(orchestrator: ScanOrchestrator) = BugReportViewModel(
+    private fun TestScope.vm(orchestrator: ScanOrchestrator) = BugReportViewModel(
         controllerFor(orchestrator), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         savedScans(),
     )
