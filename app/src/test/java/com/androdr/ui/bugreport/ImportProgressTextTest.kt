@@ -1,6 +1,7 @@
 package com.androdr.ui.bugreport
 
 import androidx.test.core.app.ApplicationProvider
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,5 +22,24 @@ class ImportProgressTextTest {
 
     @Test fun `hours with remainder`() {
         assertEquals("about 1 h 5 min left", timeLeftText(res, 3_900_000))
+    }
+
+    /** F7: a round hour says "about 1 h left", not "about 1 h 0 min left". */
+    @Test fun `round hours have no zero minutes`() {
+        assertEquals("about 1 h left", timeLeftText(res, 3_600_000))
+        assertEquals("about 1 h left", timeLeftText(res, 3_570_000))
+        assertEquals("about 2 h left", timeLeftText(res, 7_200_000))
+    }
+
+    /** F7: the record count is a plural, so one record never reads "1 records". */
+    @Test fun `one record is singular, more are plural`() {
+        assertEquals("1 record \u00b7 12:34 elapsed", countsText(res, 1, 754_000, Locale.US))
+        assertEquals("2 records \u00b7 12:34 elapsed", countsText(res, 2, 754_000, Locale.US))
+        assertEquals("1,234,567 records \u00b7 0:05 elapsed", countsText(res, 1_234_567, 5_000, Locale.US))
+    }
+
+    /** F6: a bug report counts no records (only intrusion-log lines are), so it shows elapsed time only. */
+    @Test fun `no records shows elapsed only`() {
+        assertEquals("12:34 elapsed", countsText(res, 0, 754_000, Locale.US))
     }
 }

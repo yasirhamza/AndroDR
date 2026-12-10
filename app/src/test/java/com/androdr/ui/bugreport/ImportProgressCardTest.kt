@@ -68,6 +68,14 @@ class ImportProgressCardTest {
         composeRule.onNodeWithText("about 2 min left").assertDoesNotExist()
     }
 
+    /** F6: a bug report's import never counts records; the card shows the elapsed time alone. */
+    @Test
+    fun `zero records shows elapsed time only`() {
+        composeRule.setContent { ImportProgressCard(progress(records = 0L), onCancel = {}) }
+        composeRule.onNodeWithText("12:34 elapsed").assertExists()
+        composeRule.onNodeWithText("0 records", substring = true).assertDoesNotExist()
+    }
+
     @Test
     fun `finishing phase says finishing up`() {
         composeRule.setContent {

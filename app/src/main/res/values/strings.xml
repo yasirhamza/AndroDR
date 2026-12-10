@@ -621,10 +621,15 @@
         <item quantity="other">about %d min left</item>
     </plurals>
     <string name="import_time_left_hours">about %1$d h %2$d min left</string>
+    <string name="import_time_left_hours_round">about %1$d h left</string>
     <string name="import_progress_title">Importing\u2026</string>
     <string name="import_progress_finishing">Finishing up\u2026</string>
     <string name="import_progress_stopping">Stopping\u2026</string>
-    <string name="import_progress_counts" tools:ignore="PluralsCandidate">%1$s records \u00b7 %2$s elapsed</string>
+    <plurals name="import_progress_counts">
+        <item quantity="one">%1$s record \u00b7 %2$s elapsed</item>
+        <item quantity="other">%1$s records \u00b7 %2$s elapsed</item>
+    </plurals>
+    <string name="import_progress_elapsed">%1$s elapsed</string>
     <string name="import_progress_semantics" tools:ignore="PluralsCandidate">Import progress, %1$d percent</string>
     <string name="import_progress_cancel">Cancel</string>
     <string name="import_progress_cancel_confirm">Stop this import? Nothing from it will be saved; your previous import stays.</string>

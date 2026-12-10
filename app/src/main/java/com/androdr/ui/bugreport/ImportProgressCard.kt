@@ -74,11 +74,7 @@ fun ImportProgressCard(progress: ImportProgress, onCancel: () -> Unit, modifier:
             )
             ProgressBar(if (stopping) null else progress.fraction)
             Text(
-                text = stringResource(
-                    R.string.import_progress_counts,
-                    formatRecords(progress.records, locale),
-                    formatElapsed(progress.elapsedMs),
-                ),
+                text = countsText(context.resources, progress.records, progress.elapsedMs, locale),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -13,9 +13,19 @@ fun timeLeftText(res: Resources, ms: Long): String {
     if (minutes < MINUTES_PER_HOUR) {
         return res.getQuantityString(R.plurals.import_time_left_minutes, minutes.toInt(), minutes.toInt())
     }
-    return res.getString(
-        R.string.import_time_left_hours,
-        (minutes / MINUTES_PER_HOUR).toInt(),
-        (minutes % MINUTES_PER_HOUR).toInt(),
-    )
+    val hours = (minutes / MINUTES_PER_HOUR).toInt()
+    val rest = (minutes % MINUTES_PER_HOUR).toInt()
+    return if (rest == 0) res.getString(R.string.import_time_left_hours_round, hours)
+    else res.getString(R.string.import_time_left_hours, hours, rest)
+}
+
+/**
+ * The records-and-elapsed line of the progress card: a plural record count, or the elapsed time alone
+ * while no record was counted (a bug report counts none, F6).
+ */
+fun countsText(res: Resources, records: Long, elapsedMs: Long, locale: java.util.Locale): String {
+    val elapsed = formatElapsed(elapsedMs)
+    if (records <= 0L) return res.getString(R.string.import_progress_elapsed, elapsed)
+    val quantity = records.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    return res.getQuantityString(R.plurals.import_progress_counts, quantity, formatRecords(records, locale), elapsed)
 }
