@@ -93,14 +93,14 @@ Current package tree under `app/src/main/java/com/androdr/`:
 ├── network/         DnsVpnService (local DNS interception), UnderlyingDnsTracker (the device's own non-VPN resolvers), ConnectionOwnerResolver + DnsQueryAttribution (which app sent a query), BlocklistManager, DnsLogBuffer
 ├── privacy/         Privacy scan (Chapter 12): runner, ranking, dex/APK readers, DNS correlator, usage reader, evidence-details reader, Timeline rows; model/ is a leaf package of data types
 ├── reporting/       ReportFormatter, ReportExporter, stored-telemetry and alert sections, TimelineExporter, guidance text helpers
-├── scanner/         Pure telemetry emitters (app, device, accessibility, app-ops, file artifacts, process, usage stats, receivers, device-admin-grant, install event), ScanOrchestrator, writer sessions (ChunkedScanWriter), import routing + preflight, StartupSweep
+├── scanner/         Pure telemetry emitters (app, device, accessibility, app-ops, file artifacts, process, usage stats, receivers, device-admin-grant, install event), ScanOrchestrator, writer sessions (ChunkedScanWriter), import routing + preflight, the app-scoped import job (ImportController), StartupSweep
 │   ├── bugreport/   Bug-report per-section modules and parsers
 │   └── intrusionlog/ Intrusion log JSONL parser and security-log tag registry
 ├── sigma/           SIGMA rule engine: parser, evaluator, engine, correlation, rule feed, telemetry field maps, record builders (Live/BugReport/IntrusionLog), taxonomy contract
 ├── util/            Capped network reads, display- and report-safe text, app version
 └── ui/              Jetpack Compose screens
     ├── apps/          Apps screen + ViewModel
-    ├── bugreport/     Import screen (bug reports and intrusion logs) + ViewModel
+    ├── bugreport/     Import screen (bug reports and intrusion logs), its progress card + ViewModel
     ├── common/        Shared composables (finding card, evidence sheet, export-mode dialog)
     ├── dashboard/     Dashboard screen, open-alerts card, privacy card + ViewModels
     ├── device/        Device audit screen + ViewModel
@@ -620,6 +620,31 @@ logs the platform already wrote — zero battery, no interception, no
 allow/deny decisions — and was approved on its own merits; see
 `docs/superpowers/specs/2026-08-22-intrusion-log-import-design.md` and
 `docs/plans/2026-08-22-cellular-telemetry-tier1-spec.md` §11.
+
+### 8.6 Import job and progress (#490)
+
+Both import kinds (bug reports and intrusion logs) run in `ImportController`, an
+app-scoped singleton. It owns the import job and runs one import at a time. Its
+state is `Idle`, `Running` (with progress), `Done`, `Failed` or `Cancelled`. The
+import screen's ViewModel keeps the storage preflight dialog, hands the chosen
+file to the controller and observes its state. Leaving the screen (Back, another
+tab, rotation) does not cancel the import; coming back shows its live progress or
+its result. There is no foreground service: if Android stops the process, the
+import is abandoned and the startup sweep cleans it up, as before.
+
+While an import runs, the screen shows a progress card: a bar, the records read,
+the time elapsed and, once it can be estimated, the time left. Progress is the
+compressed bytes read from the file over the file's size. When the size is
+unknown the bar is indeterminate and no time left is shown. After the read, the
+card says it is finishing.
+
+Cancel asks for confirmation, then aborts the import's writer session, so
+nothing of it is kept and the previous import stays. A cancel is accepted until
+the import's commit (`Session.finish`) starts. From then on the card hides
+Cancel and the import runs to the end, so an import is either wholly saved or
+wholly aborted. See the design spec
+(`docs/superpowers/specs/2026-12-07-import-speed-progress-design.md`) for the
+progress rules and the measured speed-up.
 
 ---
 
