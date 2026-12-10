@@ -76,6 +76,7 @@ fun BugReportScreen(
     val importScanId by viewModel.importScanId.collectAsStateWithLifecycle()
     val intrusionSummary by viewModel.intrusionLogSummary.collectAsStateWithLifecycle()
     val isAnalyzing by viewModel.isAnalyzing.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     val analysisFinished by viewModel.analysisFinished.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
@@ -161,7 +162,15 @@ fun BugReportScreen(
             }
 
             // Loading state
-            if (isAnalyzing) {
+            if (isAnalyzing && progress != null) {
+                item {
+                    ImportProgressCard(
+                        progress = checkNotNull(progress),
+                        onCancel = viewModel::cancelImport,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            } else if (isAnalyzing) {
                 item {
                     Box(
                         modifier = Modifier
