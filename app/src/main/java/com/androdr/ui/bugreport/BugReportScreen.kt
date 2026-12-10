@@ -162,10 +162,11 @@ fun BugReportScreen(
             }
 
             // Loading state
-            if (isAnalyzing && progress != null) {
+            val running = progress
+            if (isAnalyzing && running != null) {
                 item {
                     ImportProgressCard(
-                        progress = checkNotNull(progress),
+                        progress = running,
                         onCancel = viewModel::cancelImport,
                         modifier = Modifier.padding(vertical = 8.dp),
                     )

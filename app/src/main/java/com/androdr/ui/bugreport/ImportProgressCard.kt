@@ -27,25 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.androdr.R
 import com.androdr.scanner.ImportPhase
 import com.androdr.scanner.ImportProgress
-import java.text.NumberFormat
-import java.util.Locale
 
-private const val MS_PER_SECOND = 1000L
-private const val SECONDS_PER_MINUTE = 60L
-private const val SECONDS_PER_HOUR = 3600L
 private const val PERCENT = 100
-
-/** Elapsed time as m:ss under an hour, h:mm:ss from an hour on. */
-fun formatElapsed(ms: Long): String {
-    val total = maxOf(0L, ms) / MS_PER_SECOND
-    val h = total / SECONDS_PER_HOUR
-    val m = (total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
-    val s = total % SECONDS_PER_MINUTE
-    return if (h > 0) "%d:%02d:%02d".format(Locale.ROOT, h, m, s) else "%d:%02d".format(Locale.ROOT, m, s)
-}
-
-/** Record count with the locale's digit grouping. */
-fun formatRecords(records: Long, locale: Locale): String = NumberFormat.getIntegerInstance(locale).format(records)
 
 /** Live progress of an import, with a confirmed Cancel while the import can still be cancelled. */
 @Composable

@@ -209,14 +209,17 @@ class ImportControllerTest {
         coVerify(exactly = 0) { r.orchestrator.analyzeArtifact(any(), any()) }
     }
 
+    /** F11: the controller keeps the message (bounded generously); the screen caps what it shows. */
     @Test
-    fun `failure message is capped`() = runTest {
-        val r = rig { throw IllegalStateException("x".repeat(ImportController.MAX_ERROR_MESSAGE_LEN + 50)) }
-
+    fun `failure message is kept, bounded only generously`() = runTest {
+        val r = rig { throw IllegalStateException("x".repeat(500)) }
         r.controller.start(uri)
+        assertEquals("x".repeat(500), (r.controller.state.value as ImportState.Failed).message)
 
-        val message = (r.controller.state.value as ImportState.Failed).message
-        assertEquals("x".repeat(ImportController.MAX_ERROR_MESSAGE_LEN) + "…", message)
+        val huge = rig { throw IllegalStateException("y".repeat(ImportController.MAX_KEPT_MESSAGE_LEN + 50)) }
+        huge.controller.start(uri)
+        assertEquals("y".repeat(ImportController.MAX_KEPT_MESSAGE_LEN),
+            (huge.controller.state.value as ImportState.Failed).message)
     }
 
     @Test

@@ -11,7 +11,7 @@ const val TIME_LEFT_MIN_ELAPSED_MS = 15_000L
 /** Trailing window the byte rate is measured over. */
 const val TIME_LEFT_WINDOW_MS = 30_000L
 
-private const val SAMPLE_INTERVAL_MS = 1_000L
+private const val RATE_SAMPLE_INTERVAL_MS = 1_000L
 
 /** READING the file, FINISHING it (evaluation and commit), or STOPPING after an accepted cancel (#490 F1). */
 enum class ImportPhase { READING, FINISHING, STOPPING }
@@ -119,7 +119,7 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
 
     /** Caller holds [lock]. Records a sample and refreshes [timeLeft] at most once a second. */
     private fun sampleIfDue(now: Long) {
-        if (now - samples.last().timeMs < SAMPLE_INTERVAL_MS) return
+        if (now - samples.last().timeMs < RATE_SAMPLE_INTERVAL_MS) return
         samples.addLast(Sample(now, bytes))
         // Keep samples inside the window plus the newest one older than it, so the span is covered.
         while (samples.size > 1 && samples[1].timeMs <= now - TIME_LEFT_WINDOW_MS) samples.removeFirst()

@@ -165,6 +165,17 @@ class BugReportViewModelImportTest {
         assertEquals(1L, vm.importScanId.value)
     }
 
+    /** F11 (moved from the controller): the error card's text is capped; the raw message is not. */
+    @Test
+    fun `the error card's message is capped`() = runTest {
+        val long = "x".repeat(BugReportViewModel.MAX_ERROR_MESSAGE_LEN + 50)
+        val orchestrator = mockk<ScanOrchestrator> { coEvery { analyzeArtifact(any(), any()) } throws IllegalStateException(long) }
+        val vm = vm(orchestrator, Preflight.Ok)
+        vm.onFilePicked(uri)
+        assertEquals("x".repeat(BugReportViewModel.MAX_ERROR_MESSAGE_LEN) + "…", vm.errorMessage.value)
+        assertEquals("a short message is kept whole", "disk", BugReportViewModel.cardMessage("disk"))
+    }
+
     /** F3: the dialog promises "your previous import stays"; the screen keeps showing it after a cancel. */
     @Test
     fun `a cancelled import keeps showing the previous import`() = runTest {

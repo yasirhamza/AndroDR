@@ -151,8 +151,8 @@ class BugReportViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly,
         controller.state.value.let { it is ImportState.Failed || (it !is ImportState.Running && shown.value != null) })
 
-    /** Non-null when the most recent analysis threw an unrecoverable error. */
-    val errorMessage: StateFlow<String?> = derived { (it as? ImportState.Failed)?.message }
+    /** Non-null when the most recent analysis threw an unrecoverable error: its message, capped for the card. */
+    val errorMessage: StateFlow<String?> = derived { (it as? ImportState.Failed)?.message?.let(::cardMessage) }
 
     /** Emits a [Uri] when a report is ready to share; null when idle or after consumption. */
     private val _shareUri = MutableStateFlow<Uri?>(null)
@@ -292,7 +292,16 @@ class BugReportViewModel @Inject constructor(
         _shareUri.value = null
     }
 
-    private companion object {
-        const val TAG = "BugReportViewModel"
+    internal companion object {
+        private const val TAG = "BugReportViewModel"
+
+        const val MAX_ERROR_MESSAGE_LEN = 280
+
+        /**
+         * The error card's text. Capped to keep zip/IO exception messages (which often embed long
+         * content:// URIs and stack-frame-like strings) from overflowing the card on small screens.
+         */
+        internal fun cardMessage(raw: String): String =
+            if (raw.length > MAX_ERROR_MESSAGE_LEN) raw.take(MAX_ERROR_MESSAGE_LEN) + "…" else raw
     }
 }

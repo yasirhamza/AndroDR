@@ -60,8 +60,8 @@ val ImportState.lastDone: ImportState.Done?
 /**
  * #490: owns the artifact-import job on the application scope, so leaving the import screen never
  * cancels it; a screen observes [state]. One import runs at a time. While it runs, its progress is
- * sampled into [state] every [SAMPLE_INTERVAL_MS]; it ends Done, Failed (message capped for the
- * error card) or Cancelled ([cancel], or the process scope ending). A cancel is accepted until the
+ * sampled into [state] every [SAMPLE_INTERVAL_MS]; it ends Done, Failed (with the failure's
+ * message) or Cancelled ([cancel], or the process scope ending). A cancel is accepted until the
  * import's commit starts ([ImportProgressTracker.requestCancel]); once committing it runs to the end.
  */
 @Singleton
@@ -234,15 +234,14 @@ class ImportController @Inject constructor(
         /** How long the size lookup may take before the import goes on with an unknown total (F4). */
         const val FILE_SIZE_TIMEOUT_MS = 3_000L
 
-        const val MAX_ERROR_MESSAGE_LEN = 280
-
         /**
-         * The error card's text. Capped to keep zip/IO exception messages (which often embed long
-         * content:// URIs and stack-frame-like strings) from overflowing the card on small screens.
+         * The most of a failure's message that is kept: generous, so the screen decides how much it
+         * shows, but bounded, since the state lives as long as the process.
          */
-        internal fun messageOf(e: Throwable): String {
-            val raw = e.message ?: e::class.simpleName ?: "Unknown error"
-            return if (raw.length > MAX_ERROR_MESSAGE_LEN) raw.take(MAX_ERROR_MESSAGE_LEN) + "…" else raw
-        }
+        const val MAX_KEPT_MESSAGE_LEN = 4_096
+
+        /** A failure's message (its class name when it has none), bounded to [MAX_KEPT_MESSAGE_LEN]. */
+        internal fun messageOf(e: Throwable): String =
+            (e.message ?: e::class.simpleName ?: "Unknown error").take(MAX_KEPT_MESSAGE_LEN)
     }
 }

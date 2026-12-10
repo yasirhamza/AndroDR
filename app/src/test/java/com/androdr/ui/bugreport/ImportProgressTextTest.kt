@@ -42,4 +42,20 @@ class ImportProgressTextTest {
     @Test fun `no records shows elapsed only`() {
         assertEquals("12:34 elapsed", countsText(res, 0, 754_000, Locale.US))
     }
+
+    @Test
+    fun `elapsed is m ss under an hour and h mm ss after`() {
+        assertEquals("0:00", formatElapsed(0))
+        assertEquals("12:34", formatElapsed(754_000))
+        assertEquals("59:59", formatElapsed(3_599_999))
+        assertEquals("1:00:00", formatElapsed(3_600_000))
+        assertEquals("2:05:09", formatElapsed(7_509_000))
+        assertEquals("0:00", formatElapsed(-5))
+    }
+
+    @Test
+    fun `records use the locale grouping`() {
+        assertEquals("1,234,567", formatRecords(1_234_567, Locale.US))
+        assertEquals("1.234.567", formatRecords(1_234_567, Locale.GERMANY))
+    }
 }
