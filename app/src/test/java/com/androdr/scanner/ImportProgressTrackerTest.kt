@@ -110,23 +110,43 @@ class ImportProgressTrackerTest {
         assertNull(s.timeLeftMs)
     }
 
-    // #490: a cancel is accepted only while reading. Once finishing has begun the import's finishing
-    // write is under way, and a cancel landing after it committed would delete a saved import's scan
-    // but leave its alerts: neither saved nor aborted.
-    @Test fun `a cancel request is accepted while reading and refused once finishing`() {
-        val reading = tracker(100)
-        assertTrue(reading.requestCancel())
-
-        val finishing = tracker(100)
-        finishing.finishing()
-        assertTrue("finishing cannot be cancelled", !finishing.requestCancel())
+    // #490: a cancel is accepted until the import's commit (the finishing write) starts. A cancel that
+    // landed after the commit would delete a saved import's scan but leave its alerts: neither saved
+    // nor aborted. finishing() is only the screen's phase change and does not close cancel.
+    @Test fun `finishing is only a phase change and leaves cancel open`() {
+        val t = tracker(100)
+        t.finishing()
+        assertTrue(t.snapshot().cancellable)
+        assertTrue("a cancel while finishing, before the commit, is accepted", t.requestCancel())
     }
 
-    @Test fun `finishing after an accepted cancel request throws instead of finishing`() {
+    @Test fun `cancellable until committing or an accepted cancel`() {
+        val fresh = tracker(100)
+        assertTrue(fresh.snapshot().cancellable)
+
+        val committed = tracker(100)
+        committed.finishing()
+        committed.committing()
+        assertTrue("no cancel once the commit started", !committed.snapshot().cancellable)
+        assertTrue(!committed.requestCancel())
+
+        val cancelled = tracker(100)
+        assertTrue(cancelled.requestCancel())
+        assertTrue("an accepted cancel is not offered again", !cancelled.snapshot().cancellable)
+    }
+
+    @Test fun `committing after an accepted cancel throws instead of committing`() {
+        val t = tracker(100)
+        t.finishing()
+        assertTrue(t.requestCancel())
+        val thrown = runCatching { t.committing() }.exceptionOrNull()
+        assertTrue("cancellation, not $thrown", thrown is kotlinx.coroutines.CancellationException)
+    }
+
+    @Test fun `finishing after an accepted cancel does not throw`() {
         val t = tracker(100)
         assertTrue(t.requestCancel())
-        val thrown = runCatching { t.finishing() }.exceptionOrNull()
-        assertTrue("cancellation, not $thrown", thrown is kotlinx.coroutines.CancellationException)
-        assertEquals(ImportPhase.READING, t.snapshot().phase)
+        t.finishing()
+        assertEquals(ImportPhase.FINISHING, t.snapshot().phase)
     }
 }

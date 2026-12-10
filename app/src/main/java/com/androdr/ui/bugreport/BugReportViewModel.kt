@@ -174,7 +174,12 @@ class BugReportViewModel @Inject constructor(
      */
     @Suppress("TooGenericExceptionCaught")
     fun onFilePicked(uri: Uri) {
-        if (isAnalyzing.value || _preflightPrompt.value != null || _checkingSize.value) return
+        // The controller's own state, not the derived isAnalyzing, which can trail it by a dispatch.
+        if (controller.state.value is ImportState.Running || _preflightPrompt.value != null ||
+            _checkingSize.value
+        ) {
+            return
+        }
         _checkingSize.value = true
         viewModelScope.launch {
             try {
@@ -219,7 +224,8 @@ class BugReportViewModel @Inject constructor(
      * [intrusionLogSummary] follow it.
      */
     fun analyzeUri(uri: Uri) {
-        controller.start(uri, importEstimate)
+        // false: another import (started from another screen) is running; this pick is dropped.
+        if (!controller.start(uri, importEstimate)) Log.i(TAG, "an import is already running; pick ignored")
     }
 
     /** Stops the running import: nothing from it is saved, and the previous import stays. */

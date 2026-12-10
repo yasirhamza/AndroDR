@@ -40,7 +40,10 @@ class BugReportViewModelIntrusionLogTest {
     fun setUp() = Dispatchers.setMain(mainDispatcher)
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        cancelControllerScopes()
+        Dispatchers.resetMain()
+    }
 
     private fun stats() = IntrusionLogStats(
         dnsEventCount = 3, connectEventCount = 1, securityEventCount = 2,

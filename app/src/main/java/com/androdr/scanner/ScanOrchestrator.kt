@@ -299,6 +299,8 @@ class ScanOrchestrator @Inject constructor(
         val written = try {
             writer.inSession(scan, liveEvents = false, hooks) { session ->
                 appendBugReport(session, result, now)
+                // #490: the commit is never cut; an import cancelled before it throws here and is aborted.
+                progress?.committing()
                 requireSaved(session.finish())
             }
         } catch (c: CancellationException) {
@@ -422,6 +424,8 @@ class ScanOrchestrator @Inject constructor(
                 val analysis = intrusionLogAnalyzer.analyze(uri, IntrusionLogSessionChunks(session, now), progress)
                 hooks.errors.addAll(analysis.scannerErrors)
                 progress?.finishing()
+                // #490: the commit is never cut; an import cancelled before it throws here and is aborted.
+                progress?.committing()
                 intrusionLogResult(analysis, requireSaved(session.finish()))
             }
         } catch (c: CancellationException) {

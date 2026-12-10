@@ -37,7 +37,7 @@ class ImportControllerCancelTest {
     private val engine = spyk(
         IntrusionLogZips.engine(IntrusionLogZips.rule("androdr-il-sec", "security_log", "tag_name", "adb_shell_cmd"))
     )
-    private val f = OrchestratorFixture(engine = engine)
+    private val f = OrchestratorFixture(engine = engine, bugReportAnalyzer = BugReportFixtures.analyzer())
     private val uri = mockk<Uri>(relaxed = true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val controller = ImportController(f.orchestrator, scope, mockk(relaxed = true)).apply {
@@ -114,61 +114,72 @@ class ImportControllerCancelTest {
         controller.cancel()
 
         assertEquals(ImportState.Cancelled, awaitEnd())
-        assertEquals("A's scan, observations, findings, facts and rows are unchanged", before, snapshotOf(a))
+        assertAborted(a, before)
+    }
+
+    /** Nothing of a cancelled import is left: A exactly as before (facts, rows, alerts included), no other scan. */
+    private suspend fun assertAborted(a: Long, before: List<Any>) {
+        assertEquals("A is intact and nothing of B is left (no fact, row or alert)", before, snapshotOf(a))
         assertEquals("B left no scan", 0L, f.count("SELECT COUNT(*) FROM ScanResult WHERE id != $a"))
         assertEquals("B left no observation", 0L, f.count("SELECT COUNT(*) FROM scan_record WHERE scanId != $a"))
         assertEquals("B left no finding", 0L, f.count("SELECT COUNT(*) FROM scan_finding WHERE scanId != $a"))
     }
 
     /**
-     * The end must match the store: Done with B saved whole, or Cancelled with nothing of B left. A
-     * cancel that landed after the finishing transaction committed used to be a third outcome: the
-     * abort deleted B's scan but not its alerts, which kept B's facts (pinned orphans) — partly saved.
+     * A cancel that lands once the commit has started is refused, so the import is saved whole. It used to
+     * be accepted: the transaction committed, the abort then deleted B's scan but kept its alerts, which
+     * pinned B's facts (pinned orphans are visible) — neither saved nor aborted.
      */
-    private suspend fun assertSavedOrAborted(end: ImportState, a: Long, before: List<Any>) {
-        val others = f.scans().map { it.id }.filter { it != a }
-        when (end) {
-            is ImportState.Done -> {
-                val b = others.single()
-                assertEquals("A is intact", before.subList(1, 3), snapshotOf(a).subList(1, 3))
-                assertEquals("B saved whole: both observations", 2L,
-                    f.count("SELECT COUNT(*) FROM scan_record WHERE scanId = $b"))
-                assertEquals("B saved whole: both findings", 2, f.findingsOf(b).size)
-            }
-            ImportState.Cancelled -> {
-                assertEquals("A is intact and nothing of B is left (no fact, row or alert)", before, snapshotOf(a))
-                assertTrue("B aborted: no scan", others.isEmpty())
-                assertEquals(0L, f.count("SELECT COUNT(*) FROM ScanResult WHERE id != $a"))
-                assertEquals(0L, f.count("SELECT COUNT(*) FROM scan_record WHERE scanId != $a"))
-                assertEquals(0L, f.count("SELECT COUNT(*) FROM scan_finding WHERE scanId != $a"))
-            }
-            else -> throw AssertionError("a cancel while finishing must end saved or aborted, not $end")
-        }
-    }
-
     @Test
-    fun `cancel during finishing ends either saved or aborted`() = runBlocking {
+    fun `a cancel after the commit started is refused and the import ends Done`() = runBlocking {
         val a = importA()
         val before = snapshotOf(a)
 
-        // The analyzer's return is the start of the finishing phase; the next engine call after it is the
-        // correlation pass inside the finishing transaction, which is where the cancel lands.
-        var finishing = false
+        // The analyzer's return starts finishing; the next engine call after it is the correlation pass
+        // inside the finishing transaction, after committing(), which is where the cancel lands.
+        var armed = false
         every { engine.atomCategories() } answers {
-            if (finishing) {
-                finishing = false
+            if (armed) {
+                armed = false
                 controller.cancel()
             }
             callOriginal()
         }
         coEvery { f.intrusionLogAnalyzer.analyze(any(), any(), any()) } coAnswers {
             handOver(secondArg(), "b", listOf(sec(10L), sec(11L)))
-            finishing = true
+            armed = true
             stats(2)
         }
         assertTrue(controller.start(uri))
 
-        assertSavedOrAborted(awaitEnd(), a, before)
+        val end = awaitEnd()
+        assertTrue("the commit runs to the end: $end", end is ImportState.Done)
+        val b = f.scans().map { it.id }.single { it != a }
+        assertEquals("A is intact", before.subList(1, 3), snapshotOf(a).subList(1, 3))
+        assertEquals("B saved whole: both observations", 2L,
+            f.count("SELECT COUNT(*) FROM scan_record WHERE scanId = $b"))
+        assertEquals("B saved whole: both findings", 2, f.findingsOf(b).size)
+    }
+
+    /**
+     * A bug report finishes in two parts: enrichment, rule evaluation and the append, then the commit. A
+     * cancel in the first part is accepted: the import ends Cancelled and nothing of it is written.
+     */
+    @Test
+    fun `a cancel while a bug report finishes, before its commit, leaves nothing of it`() = runBlocking {
+        val a = importA()
+        val before = snapshotOf(a)
+        coEvery { ImportArchive.type(any(), any()) } returns ArtifactType.BUG_REPORT
+        // Enrichment runs after the analyzer returned (FINISHING, ImportProgressWiringTest) and before the
+        // session and its commit.
+        coEvery { f.appScanner.collectTelemetry() } answers {
+            controller.cancel()
+            emptyList()
+        }
+        assertTrue(controller.start(uri))
+
+        assertEquals(ImportState.Cancelled, awaitEnd())
+        assertAborted(a, before)
     }
 
     @Test
@@ -184,9 +195,8 @@ class ImportControllerCancelTest {
         }
         assertTrue(controller.start(uri))
 
-        val end = awaitEnd()
-        assertEquals(ImportState.Cancelled, end)
-        assertSavedOrAborted(end, a, before)
+        assertEquals(ImportState.Cancelled, awaitEnd())
+        assertAborted(a, before)
     }
 
     private companion object {

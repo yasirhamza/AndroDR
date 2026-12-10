@@ -23,6 +23,8 @@ data class ImportProgress(
     val elapsedMs: Long,
     val fraction: Float?,
     val timeLeftMs: Long?,
+    /** True until the import's commit starts or a cancel is accepted; the screen offers Cancel only then. */
+    val cancellable: Boolean,
 )
 
 /**
@@ -31,8 +33,8 @@ data class ImportProgress(
  * Elapsed time runs from construction. The time-left value is recomputed from samples
  * taken at most once a second and held in between.
  *
- * Cancelling is accepted only while reading ([requestCancel]): the finishing write is never cut,
- * so a cancelled import ends wholly aborted and a finishing one wholly saved.
+ * A cancel is accepted until the import's commit starts ([requestCancel], [committing]): the commit is
+ * never cut, so a cancelled import ends wholly aborted and a committing one wholly saved.
  */
 class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
     private val total: Long? = totalBytes?.takeIf { it > 0 }
@@ -45,6 +47,7 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
     private var maxFraction = 0f
     private var timeLeft: Long? = null
     private var cancelRequested = false
+    private var committed = false
 
     private class Sample(val timeMs: Long, val bytes: Long)
 
@@ -62,24 +65,30 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
         synchronized(lock) { records++ }
     }
 
-    /**
-     * The read is over; the import's finishing write follows. Throws [CancellationException] instead
-     * when a cancel was accepted, so a cancelled import never starts its finishing write.
-     */
+    /** The read is over: the screen's phase turns to Finishing. Cancel stays open until [committing]. */
     fun finishing() {
+        synchronized(lock) { phase = ImportPhase.FINISHING }
+    }
+
+    /**
+     * Called right before the import's commit (`session.finish()`): from here a cancel is refused. Throws
+     * [CancellationException] instead when a cancel was already accepted, so a cancelled import never
+     * starts its commit.
+     */
+    fun committing() {
         synchronized(lock) {
-            if (cancelRequested) throw CancellationException("import cancelled before finishing")
-            phase = ImportPhase.FINISHING
+            if (cancelRequested) throw CancellationException("import cancelled before its commit")
+            committed = true
         }
     }
 
     /**
-     * Asks to cancel the import: true (accepted) while reading, false once finishing has begun. A
-     * cancel that landed after the finishing write committed would abort a saved import, removing
-     * its scan but not its alerts, so finishing runs to the end.
+     * Asks to cancel the import: true (accepted) until [committing], false after it. A cancel that
+     * landed after the commit would abort a saved import, removing its scan but not its alerts, so
+     * the commit runs to the end.
      */
     fun requestCancel(): Boolean = synchronized(lock) {
-        if (phase == ImportPhase.FINISHING) return false
+        if (committed) return false
         cancelRequested = true
         true
     }
@@ -96,7 +105,10 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
         }
         val gated = fraction != null && fraction >= TIME_LEFT_MIN_FRACTION &&
             elapsed >= TIME_LEFT_MIN_ELAPSED_MS
-        ImportProgress(phase, bytes, total, records, elapsed, fraction, if (gated) timeLeft else null)
+        ImportProgress(
+            phase, bytes, total, records, elapsed, fraction, if (gated) timeLeft else null,
+            cancellable = !committed && !cancelRequested,
+        )
     }
 
     /** Caller holds [lock]. Records a sample and refreshes [timeLeft] at most once a second. */

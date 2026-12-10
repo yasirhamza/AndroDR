@@ -36,7 +36,10 @@ class BugReportTimelineLinkTest {
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        cancelControllerScopes()
+        Dispatchers.resetMain()
+    }
 
     private val uri = mockk<Uri>(relaxed = true)
     private val scan = ScanResult(id = 42L, timestamp = 42L, bugReportFindings = emptyList(),

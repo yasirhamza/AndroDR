@@ -5,7 +5,9 @@ import com.androdr.data.model.ScanResult
 import com.androdr.data.model.TelemetryState
 import com.androdr.data.store.Preflight
 import com.androdr.scanner.BugReportAnalyzer
+import com.androdr.scanner.ImportController
 import com.androdr.scanner.ImportPreflight
+import com.androdr.scanner.ImportState
 import com.androdr.scanner.IntrusionLogAnalysisResult
 import com.androdr.scanner.IntrusionLogStats
 import com.androdr.scanner.ScanOrchestrator
@@ -33,7 +35,10 @@ class BugReportViewModelImportTest {
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        cancelControllerScopes()
+        Dispatchers.resetMain()
+    }
 
     private val scan = ScanResult(
         id = 1L, timestamp = 1L, bugReportFindings = emptyList(),
@@ -52,6 +57,11 @@ class BugReportViewModelImportTest {
     private fun orchestratorReturning(result: IntrusionLogAnalysisResult) = mockk<ScanOrchestrator> {
         coEvery { analyzeArtifact(any(), any()) } returns ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
     }
+
+    private fun vmWith(controller: ImportController, preflight: Preflight) = BugReportViewModel(
+        controller, mockk<ImportPreflight> { coEvery { check(any()) } returns preflight },
+        mockk(relaxed = true), mockk(relaxed = true),
+    )
 
     private fun vm(orchestrator: ScanOrchestrator, preflight: Preflight) = BugReportViewModel(
         controllerFor(orchestrator),
@@ -201,7 +211,7 @@ class BugReportViewModelImportTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
         }
-        val controller = controllerFor(orchestrator)
+        val controller = runningControllerFor(orchestrator)
         val preflight = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
         val first = BugReportViewModel(controller, preflight, mockk(relaxed = true), mockk(relaxed = true))
         first.onFilePicked(uri)
@@ -242,6 +252,49 @@ class BugReportViewModelImportTest {
     }
 
     @Test
+    fun `a pick guarded by the running state is ignored`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
+        }
+        val controller = runningControllerFor(orchestrator)
+        val checker = mockk<ImportPreflight> { coEvery { check(any()) } returns Preflight.Ok }
+        BugReportViewModel(controller, checker, mockk(relaxed = true), mockk(relaxed = true)).onFilePicked(uri)
+        val other = BugReportViewModel(controller, checker, mockk(relaxed = true), mockk(relaxed = true))
+
+        other.onFilePicked(uri)
+
+        coVerify(exactly = 1) { checker.check(any()) }
+        assertTrue("no size check while an import runs", !other.checkingSize.value)
+    }
+
+    @Test
+    fun `an Import anyway that loses to a running import is ignored`() = runTest {
+        // This screen raised its prompt before another screen's import started; confirming now finds the
+        // controller busy, so start() returns false and the pick is dropped without touching that import.
+        val gate = kotlinx.coroutines.CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
+        }
+        val controller = runningControllerFor(orchestrator)
+        val prompting = vmWith(controller, Preflight.Tight(estimate = 500L, free = 900L))
+        prompting.onFilePicked(uri)
+        assertNotNull(prompting.preflightPrompt.value)
+        vmWith(controller, Preflight.Ok).onFilePicked(uri)
+
+        prompting.confirmImportAnyway()
+
+        assertNull(prompting.preflightPrompt.value)
+        coVerify(exactly = 1) { orchestrator.analyzeArtifact(any(), any()) }
+        assertTrue("the running import is untouched", controller.state.value is ImportState.Running)
+        assertTrue(prompting.isAnalyzing.value)
+        assertNull(prompting.errorMessage.value)
+        gate.complete(ScanOrchestrator.ArtifactAnalysis.IntrusionLog(IntrusionLogAnalysisResult(stats())))
+        assertNull("the import that ran did not carry the dropped pick's estimate",
+            (controller.state.value as ImportState.Done).estimateBytes)
+    }
+
+    @Test
     fun `a new view model shows the last failed import`() = runTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } throws ScanOrchestrator.UnrecognizedArtifactException()
@@ -261,7 +314,7 @@ class BugReportViewModelImportTest {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { gate.await() }
         }
-        val vm = vm(orchestrator, Preflight.Ok)
+        val vm = vmWith(runningControllerFor(orchestrator), Preflight.Ok)
         vm.onFilePicked(uri)
         assertTrue(vm.isAnalyzing.value)
 

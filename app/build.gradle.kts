@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.gradle.process.ExecOperations
 
 buildscript {
@@ -243,6 +244,8 @@ val robolectricAndroidAll by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
+/** Bound on one unit-test task run; see the Test configuration below. */
+val UNIT_TEST_TIMEOUT_SECONDS = 30L * 60L
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 val copyRobolectricDeps by tasks.registering(Copy::class) {
     from(robolectricAndroidAll)
@@ -250,6 +253,14 @@ val copyRobolectricDeps by tasks.registering(Copy::class) {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricDeps)
+    // A hung unit test must fail the build, not hang it: a test that left a running import's 250 ms
+    // progress sampler alive made runTest's final run-until-idle spin, and the gate ran for days (#490).
+    // A full testDebugUnitTest run takes a few minutes; -PunitTestTimeoutSeconds=N overrides the bound.
+    timeout.set(
+        Duration.ofSeconds(
+            providers.gradleProperty("unitTestTimeoutSeconds").orNull?.toLong() ?: UNIT_TEST_TIMEOUT_SECONDS
+        )
+    )
     systemProperty("robolectric.offline", "true")
     // VocabularyGateTest reads these files from the repo; declare them so an edit re-runs the gate
     // instead of Gradle reporting the test task up to date.

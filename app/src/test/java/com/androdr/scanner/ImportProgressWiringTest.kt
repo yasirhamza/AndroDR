@@ -7,6 +7,7 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +41,7 @@ class ImportProgressWiringTest {
         }
         val p = tracker.snapshot()
         assertEquals(ImportPhase.FINISHING, p.phase)
+        assertFalse("the commit started, so cancel is closed", p.cancellable)
         assertEquals(50L, p.records)
         assertTrue("compressed bytes, one read: ${p.bytesRead} of ${zip.size}", p.bytesRead in 1..zip.size.toLong())
     }
@@ -49,6 +51,7 @@ class ImportProgressWiringTest {
         val zip = BugReportFixtures.zipBytes()
         val tracker = ImportProgressTracker(zip.size.toLong(), clock = { 0L })
         var phaseAtEnrichment: ImportPhase? = null
+        var cancellableAtEnrichment: Boolean? = null
         mockkObject(ImportArchive)
         try {
             coEvery { ImportArchive.type(any(), any()) } returns ArtifactType.BUG_REPORT
@@ -58,6 +61,7 @@ class ImportProgressWiringTest {
                     // the read is over by then, so the phase must already be FINISHING.
                     coEvery { f.appScanner.collectTelemetry() } answers {
                         phaseAtEnrichment = tracker.snapshot().phase
+                        cancellableAtEnrichment = tracker.snapshot().cancellable
                         emptyList()
                     }
                     f.orchestrator.analyzeArtifact(uri, tracker)
@@ -69,6 +73,8 @@ class ImportProgressWiringTest {
         assertEquals("finishing starts when the analyzer returns, before rules run", ImportPhase.FINISHING,
             phaseAtEnrichment)
         assertEquals(ImportPhase.FINISHING, p.phase)
+        assertEquals("finishing before the commit can still be cancelled", true, cancellableAtEnrichment)
+        assertFalse("the commit started, so cancel is closed", p.cancellable)
         // The analyzer opens the file more than once (a device-identity pre-pass, then the section
         // pass); counting every pass would overshoot the file size and pin the bar at 100 %.
         assertTrue("compressed bytes, one read: ${p.bytesRead} of ${zip.size}", p.bytesRead in 1..zip.size.toLong())

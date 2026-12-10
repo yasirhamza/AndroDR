@@ -34,8 +34,8 @@ sealed interface ImportState {
  * #490: owns the artifact-import job on the application scope, so leaving the import screen never
  * cancels it; a screen observes [state]. One import runs at a time. While it runs, its progress is
  * sampled into [state] every [SAMPLE_INTERVAL_MS]; it ends Done, Failed (message capped for the
- * error card) or Cancelled ([cancel], or the process scope ending). A cancel is accepted only while
- * the import reads ([ImportProgressTracker.requestCancel]): once it is finishing it runs to the end.
+ * error card) or Cancelled ([cancel], or the process scope ending). A cancel is accepted until the
+ * import's commit starts ([ImportProgressTracker.requestCancel]); once committing it runs to the end.
  */
 @Singleton
 class ImportController @Inject constructor(
@@ -66,7 +66,7 @@ class ImportController @Inject constructor(
             tracker = null
             cancelRequested = false
             _state.value = ImportState.Running(
-                ImportProgress(ImportPhase.READING, 0L, null, 0L, 0L, null, null)
+                ImportProgress(ImportPhase.READING, 0L, null, 0L, 0L, null, null, cancellable = true)
             )
             val launched = scope.launch { run(uri, estimateBytes) }
             job = launched
@@ -75,6 +75,9 @@ class ImportController @Inject constructor(
                 _state.update {
                     when {
                         it !is ImportState.Running -> it
+                        // A job that ends normally has already set Done or Failed in run(), so Running with
+                        // no cause cannot happen; were it to, Cancelled (the job is gone) beats a screen
+                        // stuck on Running.
                         cause == null || cause is CancellationException -> ImportState.Cancelled
                         else -> ImportState.Failed(messageOf(cause))
                     }
@@ -91,8 +94,9 @@ class ImportController @Inject constructor(
     }
 
     /**
-     * Cancels the running import while it reads: its session is aborted, so nothing of it is kept.
-     * Ignored once the import is finishing, which then ends Done (or Failed).
+     * Cancels the running import until its commit starts: its session is aborted, so nothing of it is
+     * kept. Ignored once it is committing ([ImportProgress.cancellable] is then false); it ends Done
+     * (or Failed).
      */
     fun cancel() {
         val running = synchronized(lock) {
@@ -101,7 +105,7 @@ class ImportController @Inject constructor(
                 t != null && !t.requestCancel() -> null
                 else -> {
                     // Before its tracker exists the import has read nothing; the request reaches the
-                    // tracker as soon as it is made (see run), so finishing() refuses to start.
+                    // tracker as soon as it is made (see run), so committing() refuses to start.
                     cancelRequested = true
                     job
                 }

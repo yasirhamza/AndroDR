@@ -8,7 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -31,16 +31,31 @@ class ImportControllerTest {
         IntrusionLogAnalysisResult(IntrusionLogStats(1, 0, 0, 0, 0, null, null))
     )
 
-    private class Rig(val orchestrator: ScanOrchestrator, val controller: ImportController, val scope: CoroutineScope)
+    private class Rig(val orchestrator: ScanOrchestrator, val controller: ImportController)
 
-    private fun TestScope.rig(answer: suspend () -> ScanOrchestrator.ArtifactAnalysis): Rig {
-        val orchestrator = mockk<ScanOrchestrator> { coEvery { analyzeArtifact(any(), any()) } coAnswers { answer() } }
-        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + SupervisorJob())
+    /**
+     * The controller's scope, a child of runTest's backgroundScope: runTest cancels it when the test body
+     * returns, without first running the scheduler until idle. A test that leaves an import running
+     * otherwise never ends: its 250 ms sampler reschedules itself forever, so runTest's final
+     * run-until-idle spins (a @After cancel never runs, because runTest never returns).
+     */
+    private fun TestScope.controllerScope(): CoroutineScope = CoroutineScope(
+        backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler) +
+            SupervisorJob(backgroundScope.coroutineContext.job)
+    )
+
+    private fun TestScope.rig(
+        answer: suspend (ImportProgressTracker) -> ScanOrchestrator.ArtifactAnalysis,
+    ): Rig {
+        val orchestrator = mockk<ScanOrchestrator> {
+            coEvery { analyzeArtifact(any(), any()) } coAnswers { answer(secondArg()) }
+        }
+        val scope = controllerScope()
         val controller = ImportController(orchestrator, scope, mockk(relaxed = true)).apply {
             clock = { 0L }
             fileSize = { 1_000L }
         }
-        return Rig(orchestrator, controller, scope)
+        return Rig(orchestrator, controller)
     }
 
     @Test
@@ -52,7 +67,6 @@ class ImportControllerTest {
         assertFalse("a second import must not start while one runs", r.controller.start(uri))
 
         coVerify(exactly = 1) { r.orchestrator.analyzeArtifact(any(), any()) }
-        r.scope.cancel()
     }
 
     @Test
@@ -69,7 +83,6 @@ class ImportControllerTest {
 
         assertEquals(ImportState.Done(analysis), r.controller.state.value)
         assertTrue("the next import may start once one is done", r.controller.start(uri))
-        r.scope.cancel()
     }
 
     @Test
@@ -88,7 +101,6 @@ class ImportControllerTest {
         gate.complete(analysis)
         advanceTimeBy(ImportController.SAMPLE_INTERVAL_MS * 4)
         assertEquals("a late sample never overwrites the end", ImportState.Done(analysis), r.controller.state.value)
-        r.scope.cancel()
     }
 
     @Test
@@ -101,31 +113,40 @@ class ImportControllerTest {
 
         assertEquals(ImportState.Cancelled, r.controller.state.value)
         assertTrue("a cancelled import frees the controller", r.controller.start(uri))
-        r.scope.cancel()
     }
 
     @Test
-    fun `a cancel once the import is finishing is ignored and the import ends Done`() = runTest {
+    fun `a cancel while finishing, before the commit, gives Cancelled`() = runTest {
         val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
-        val orchestrator = mockk<ScanOrchestrator> {
-            coEvery { analyzeArtifact(any(), any()) } coAnswers {
-                secondArg<ImportProgressTracker>().finishing()
-                gate.await()
-            }
+        val r = rig { tracker ->
+            tracker.finishing()
+            gate.await()
+            tracker.committing()
+            analysis
         }
-        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + SupervisorJob())
-        val controller = ImportController(orchestrator, scope, mockk(relaxed = true)).apply {
-            clock = { 0L }
-            fileSize = { null }
-        }
-        controller.start(uri)
+        r.controller.start(uri)
 
-        controller.cancel()
-        assertTrue("finishing runs to the end", controller.state.value is ImportState.Running)
+        r.controller.cancel()
+
+        assertEquals(ImportState.Cancelled, r.controller.state.value)
+    }
+
+    @Test
+    fun `a cancel once the commit started is ignored and the import ends Done`() = runTest {
+        val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
+        val r = rig { tracker ->
+            tracker.finishing()
+            tracker.committing()
+            gate.await()
+        }
+        r.controller.start(uri)
+        assertFalse("the screen hides Cancel", (r.controller.state.value as ImportState.Running).progress.cancellable)
+
+        r.controller.cancel()
+        assertTrue("the commit runs to the end", r.controller.state.value is ImportState.Running)
 
         gate.complete(analysis)
-        assertEquals(ImportState.Done(analysis), controller.state.value)
-        scope.cancel()
+        assertEquals(ImportState.Done(analysis), r.controller.state.value)
     }
 
     @Test
@@ -136,7 +157,6 @@ class ImportControllerTest {
 
         val message = (r.controller.state.value as ImportState.Failed).message
         assertEquals("x".repeat(ImportController.MAX_ERROR_MESSAGE_LEN) + "…", message)
-        r.scope.cancel()
     }
 
     @Test
@@ -151,8 +171,6 @@ class ImportControllerTest {
         val bare = rig { throw IllegalArgumentException() }
         bare.controller.start(uri)
         assertEquals(ImportState.Failed("IllegalArgumentException"), bare.controller.state.value)
-        r.scope.cancel()
-        bare.scope.cancel()
     }
 
     @Test
@@ -166,7 +184,6 @@ class ImportControllerTest {
         gate.complete(analysis)
         r.controller.acknowledge()
         assertEquals(ImportState.Idle, r.controller.state.value)
-        r.scope.cancel()
     }
 
     @Test
