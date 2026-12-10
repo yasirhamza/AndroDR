@@ -27,7 +27,7 @@ RenderThread time (22%) is the emulator's GL pipe drawing the spinner; it is not
 
 ## Goals
 
-1. **Speed.** Imports become at least 1.5× faster on the owner's real log, with byte-identical stored data. Measure on the emulator before and after, and on the F916B if it is unlocked.
+1. **Speed.** Imports become at least 1.5× faster on the owner's real log, with byte-identical stored data. Measure on the emulator before and after, and on the F916B if it is unlocked. *Status (2026-12-10):* met on a synthetic 50,000-record log on the emulator (re-import 2.3×, fresh 1.6×; see Measured results). The owner's real log and the F916B have not been measured yet; both remain open.
 2. **Progress.** While an import runs, the user sees:
    - a determinate progress bar;
    - records processed;
@@ -59,7 +59,7 @@ RenderThread time (22%) is the emulator's GL pipe drawing the spinner; it is not
 ### A. Speed (store layer; applies to every scan type)
 
 - **A1. Hex encoding.** `TelemetryStore.hex` becomes a lookup-table encoder with lowercase output identical to `"%02x".format` for every byte value. A test checks equality for all 256 byte values, and a pinned golden fact key.
-- **A2. Skip work for facts that exist.** `persistChunk` first computes each record's canonical JSON, `bodyHash` and `factKey` (the occurrence counter advances in the same order as today). Inside the transaction it looks up the fact ids that already exist for the chunk's keys. Only records whose fact is missing are encoded (codec plus deflate) and have their body and fact inserted.
+- **A2. Skip work for facts that exist.** `persistChunk` first computes each record's canonical JSON, `bodyHash` and `factKey` (the occurrence counter advances in the same order as today). *As built (ruling R3):* inside the transaction every fact is still offered to `INSERT OR IGNORE`, as before, because an ignored insert still uses up a fact id (AUTOINCREMENT; pinned by `TelemetryStoreReimportTest`), so offering only the missing ones would change the ids later facts get. The encoding (codec plus deflate) and the body insert are skipped for facts that already exist; only records whose fact is new are encoded and have their body inserted.
 
   `ChunkResult` must stay identical in every field, including:
   - `isNew` for a key that appears twice in one chunk: the first occurrence is new, later ones are not;
@@ -72,17 +72,23 @@ RenderThread time (22%) is the emulator's GL pipe drawing the spinner; it is not
 ### B. Progress
 
 - **Total.** The file's size in compressed bytes: the provider's `OpenableColumns.SIZE`, falling back to `AssetFileDescriptor.length` when the query has no size or fails (`ImportArchive.fileSize`). If the size is unknown, show an indeterminate bar with a record count, and no time left.
-- **Done.** Compressed bytes read from the file, counted by a `CountingInputStream` around the raw stream, before buffering and inflation. Bytes skipped count too. The value never decreases and is capped at the total.
+- **Done.** Compressed bytes read from the file, counted by a `CountingInputStream` around the raw stream, before buffering and inflation. Bytes skipped count too. The value never decreases and is capped at the total. If more bytes are read than the reported total, the total is wrong: for the rest of that import the bar is indeterminate and no time left is shown (never a smaller number).
+- **Size lookup.** The provider's size query gets 3 s (`FILE_SIZE_TIMEOUT_MS`). The import only awaits it, so a provider that never answers (a binder call ignores interrupts) costs 3 s and an unknown total, and its `CancellationSignal` is cancelled.
 - *As built (2026-12-10):* the first plan counted decompressed bytes against the central directory's decompressed sizes. Counting the raw stream needs no central-directory read, works the same for bug reports and intrusion logs, and covers every byte the analyzer reads, including entries it skips. It is the same fraction of the work to within the compression ratio's variation between entries.
-- **Phases.** "Reading and checking" (determinate), then "Finishing" (indeterminate) for session finish and correlation.
+- **Phases.** "Importing…" (determinate), then "Finishing up…" (indeterminate) for session finish and correlation. After an accepted cancel, "Stopping…" (indeterminate, no Cancel) until the import has unwound.
 - **Time left.** Shown only after 5% or 15 seconds, whichever comes later. It is smoothed (rate over a trailing window, never more than one update a second) and rounded ("about 12 min left", "less than a minute left").
 - **Updates** are throttled to at most 4 a second.
 - **Bug-report imports** use the same UI. They get determinate progress if the analyzer can report bytes cheaply; otherwise they keep the indeterminate bar with the phase text. *As built:* determinate. The main section pass, which reads the whole report, is counted; the pre-pass and the raw-module pass re-read the file and are not counted, so the bar cannot overshoot.
-- **Cancel** asks for confirmation ("Stop this import? Nothing from it will be saved; your previous import stays."), then cancels the job. A test confirms that cancellation aborts the writer session and leaves the previous import intact.
+- **Cancel** asks for confirmation ("Stop this import? Nothing from it will be saved; your previous import stays."), then cancels the job. A cancel is accepted until the import's commit starts; the screen shows "Stopping…" at once, and a bug-report read stops at its next section. A test confirms that cancellation aborts the writer session and leaves the previous import intact.
 
 ### C. App-scoped job
 
-- **`ImportController`** (Hilt `@Singleton`, application scope) owns the job and exposes `StateFlow<ImportState>`: `Idle`, `Running(progress)`, `Done(scanId, summary)`, `Failed(message)`, `Cancelled`.
+- **`ImportController`** (Hilt `@Singleton`, application scope) owns the job and exposes `StateFlow<ImportState>`:
+  - `Idle`;
+  - `Running(progress)`;
+  - `Done(scanId, card, artifact, intrusionStats)`: only the small summary the screen shows, never the analysis or its telemetry;
+  - `Failed(message, previous)` and `Cancelled(previous)`, where `previous` is the last `Done`. Nothing of a failed or cancelled import is saved, so the screen keeps showing the previous import, as the cancel dialog promises.
+- The screen reads the shown import's scan back from the store by `scanId`, so a scan deleted in History since shows no card or findings and cannot be exported. After process death nothing is shown (the controller starts `Idle`).
 - `BugReportViewModel` observes the controller and no longer owns the coroutine, so leaving the screen (Back, other tabs) does not cancel the import.
 - The preflight dialog stays in the ViewModel and hands the confirmed `Uri` to the controller.
 - The URI's transient read grant lives as long as the process, and the job runs in the same process.
@@ -97,7 +103,7 @@ None. No permission, Play declaration or privacy-policy change.
 - Unit tests: A1 and A2 equivalence; progress arithmetic (monotonic, capped, unknown total, time-left gating); controller state machine; cancellation leaving the previous import intact.
 - On device:
   - Owner's real log on the emulator: time before and after, and a re-profile.
-   - Leave the screen mid-import and come back.
+  - Leave the screen mid-import and come back.
   - Cancel from the screen.
   - Clean install on the F916B.
 - The release battery applies before the next release.
@@ -118,8 +124,8 @@ Method: for each build, clear the app's data, open the import screen, wait until
 | Re-import (50,000 already stored) | 21.7, 19.0, 18.7 | 19.0 | 8.1, 8.1, 8.5 | 8.1 | **2.3×** |
 | Fresh import (50,000 new) | 22.7, 25.6, 23.2 | 23.2 | 13.6, 14.1, 15.5 | 14.1 | 1.6× |
 
-- The re-import goal (1.5×) is met: about 2,600 records a second on `main`, about 6,200 on the branch.
+- The re-import goal (1.5×) is met on this synthetic log: about 2,600 records a second on `main`, about 6,200 on the branch.
 - Fresh imports did not get slower, although encoding now runs inside the write transaction. They are faster, because the hex encoder (A1) is used on every record.
 - The emulator is noisy. An earlier batch, timed with a shorter idle wait, had branch fresh imports of 13.5, 17.1 and 24.4 s. All valid runs pooled give the same picture: re-import medians 18.7 s against 8.5 s (2.2×), fresh 23.8 s against 14.1 s (1.7×).
-- The 45 s baseline in "Why" was taken under simpleperf. A debuggable app runs interpreted while profiled, so profiled times are not comparable with these.
+- Times taken under simpleperf are not comparable with these: a debuggable app runs interpreted while profiled.
 - Re-profile (A3), branch re-import under simpleperf: the profile holds a third of the CPU samples it held before (9,987 against 30,417 in 40 s). `persistChunk` is still the largest item (51% of the smaller total). Inside it, `factIds` takes 22% (offering every fact to `INSERT OR IGNORE`, kept on purpose so fact ids stay the same), `prepare` 19% (canonical JSON and `h128`), and observation inserts 10%. Rule evaluation takes 15%, parsing 14%, GC 9%. `hex` is under 1% (it was 16%), and the codec (5% before) no longer runs on a re-import. None of these is pure waste of the A1 kind, so A3 stops here.

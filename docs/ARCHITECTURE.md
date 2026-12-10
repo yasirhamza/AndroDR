@@ -625,21 +625,37 @@ allow/deny decisions — and was approved on its own merits; see
 
 Both import kinds (bug reports and intrusion logs) run in `ImportController`, an
 app-scoped singleton. It owns the import job and runs one import at a time. Its
-state is `Idle`, `Running` (with progress), `Done`, `Failed` or `Cancelled`. The
-import screen's ViewModel keeps the storage preflight dialog, hands the chosen
-file to the controller and observes its state. Leaving the screen (Back, another
-tab, rotation) does not cancel the import; coming back shows its live progress or
-its result. There is no foreground service: if Android stops the process, the
-import is abandoned and the startup sweep cleans it up, as before.
+state is `Idle`, `Running` (with progress), `Done`, `Failed` or `Cancelled`.
+`Done` keeps only a small summary (the scan id, the import card, the artifact
+type and, for an intrusion log, its parse counts), never the analysis itself.
+`Failed` and `Cancelled` carry the last `Done` as `previous`: nothing of them is
+saved, so the screen keeps showing the previous import. The import screen's
+ViewModel keeps the storage preflight dialog, hands the chosen file to the
+controller and observes its state; it reads the shown import's scan back from
+the store by id, so a scan deleted in History since is gone from the screen too
+(no card, no findings, no export). Leaving the screen (Back, another tab,
+rotation) does not cancel the import; coming back shows its live progress or its
+result. There is no foreground service: if Android stops the process, the
+import is abandoned and the startup sweep cleans it up, as before. Results are
+not restored after process death either: the controller starts `Idle`, so the
+screen shows nothing until the next import (the scan itself stays in History).
+
+An import holds the store's writer lock (`ScanLock.withWriter`) for its whole
+run, so other scans queue behind it. The Dashboard's "Scan now" and History's
+delete follow `ScanLock.writerRunning` and are not offered meanwhile.
 
 While an import runs, the screen shows a progress card: a bar, the records read,
 the time elapsed and, once it can be estimated, the time left. Progress is the
-compressed bytes read from the file over the file's size. When the size is
-unknown the bar is indeterminate and no time left is shown. After the read, the
-card says it is finishing.
+compressed bytes read from the file over the file's size. The size lookup gets
+3 s; a provider that does not answer leaves the size unknown. When the size is
+unknown, or proves too small (more bytes are read than it states), the bar is
+indeterminate and no time left is shown. After the read, the card says it is
+finishing ("Finishing up…").
 
 Cancel asks for confirmation, then aborts the import's writer session, so
-nothing of it is kept and the previous import stays. A cancel is accepted until
+nothing of it is kept and the previous import stays. An accepted cancel turns
+the card to "Stopping…" at once (indeterminate, no Cancel) until the import has
+unwound; a bug-report read stops at its next section. A cancel is accepted until
 the import's commit (`Session.finish`) starts. From then on the card hides
 Cancel and the import runs to the end, so an import is either wholly saved or
 wholly aborted. See the design spec
