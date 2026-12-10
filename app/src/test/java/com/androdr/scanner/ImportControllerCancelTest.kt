@@ -47,7 +47,7 @@ class ImportControllerCancelTest {
     private val cancelsFired = AtomicInteger()
     private val controller = ImportController(f.orchestrator, scope, mockk(relaxed = true)).apply {
         clock = { 0L }
-        fileSize = { 10_000L }
+        fileSize = { _, _ -> 10_000L }
     }
 
     @Before fun setUp() {

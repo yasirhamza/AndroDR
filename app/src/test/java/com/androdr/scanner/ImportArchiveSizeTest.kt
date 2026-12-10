@@ -26,12 +26,12 @@ class ImportArchiveSizeTest {
     private fun context(cursor: Cursor?, afdLength: Long? = null, queryThrows: Boolean = false): Context {
         val resolver = mockk<ContentResolver>()
         if (queryThrows) {
-            every { resolver.query(any(), any(), any(), any(), any()) } throws SecurityException("denied")
+            every { resolver.query(any(), any(), any(), any(), any(), any()) } throws SecurityException("denied")
         } else {
-            every { resolver.query(any(), any(), any(), any(), any()) } returns cursor
+            every { resolver.query(any(), any(), any(), any(), any(), any()) } returns cursor
         }
         val afd = afdLength?.let { len -> mockk<AssetFileDescriptor>(relaxed = true) { every { length } returns len } }
-        every { resolver.openAssetFileDescriptor(any(), "r") } returns afd
+        every { resolver.openAssetFileDescriptor(any(), "r", any()) } returns afd
         return mockk { every { contentResolver } returns resolver }
     }
 
@@ -45,14 +45,14 @@ class ImportArchiveSizeTest {
     fun `a timed-out lookup is interrupted and tries no further source`() {
         val never = java.util.concurrent.CountDownLatch(1)
         val resolver = mockk<ContentResolver>()
-        every { resolver.query(any(), any(), any(), any(), any()) } answers { never.await(); null }
-        every { resolver.openAssetFileDescriptor(any(), "r") } returns null
+        every { resolver.query(any(), any(), any(), any(), any(), any()) } answers { never.await(); null }
+        every { resolver.openAssetFileDescriptor(any(), "r", any()) } returns null
         val ctx = mockk<Context> { every { contentResolver } returns resolver }
 
         val size = runBlocking { kotlinx.coroutines.withTimeoutOrNull(50L) { ImportArchive.fileSize(ctx, uri) } }
 
         assertNull(size)
-        io.mockk.verify(exactly = 0) { resolver.openAssetFileDescriptor(any(), any()) }
+        io.mockk.verify(exactly = 0) { resolver.openAssetFileDescriptor(any(), any(), any()) }
     }
 
     @Test
@@ -102,7 +102,7 @@ class ImportArchiveSizeTest {
     @Test
     fun `a failing descriptor after an unknown size gives null instead of failing`() {
         val ctx = context(cursor(null))
-        every { ctx.contentResolver.openAssetFileDescriptor(any(), "r") } throws SecurityException("denied")
+        every { ctx.contentResolver.openAssetFileDescriptor(any(), "r", any()) } throws SecurityException("denied")
         assertNull(size(ctx))
     }
 

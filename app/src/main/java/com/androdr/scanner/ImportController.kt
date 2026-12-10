@@ -2,6 +2,7 @@ package com.androdr.scanner
 
 import android.content.Context
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import com.androdr.di.ApplicationScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -71,7 +73,8 @@ class ImportController @Inject constructor(
     // Test seams: Hilt cannot inject function types. Production never assigns them. The clock is
     // monotonic, so a wall-clock change cannot bend elapsed time or the time-left estimate.
     @VisibleForTesting internal var clock: () -> Long = SystemClock::elapsedRealtime
-    @VisibleForTesting internal var fileSize: suspend (Uri) -> Long? = { ImportArchive.fileSize(context, it) }
+    @VisibleForTesting internal var fileSize: suspend (Uri, CancellationSignal) -> Long? =
+        { uri, signal -> ImportArchive.fileSize(context, uri, signal) }
 
     private val lock = Any()
     private var job: Job? = null
@@ -150,8 +153,7 @@ class ImportController @Inject constructor(
 
     @Suppress("TooGenericExceptionCaught") // Artifact analysis surfaces any IO/parse error to the user.
     private suspend fun run(uri: Uri, estimateBytes: Long?, previous: ImportState.Done?) = coroutineScope {
-        // F4: a hostile provider can hold the size query forever, and this scope serves every import.
-        val tracker = ImportProgressTracker(withTimeoutOrNull(FILE_SIZE_TIMEOUT_MS) { fileSize(uri) }, clock)
+        val tracker = ImportProgressTracker(sizeWithin(uri), clock)
         synchronized(lock) {
             if (cancelRequested) tracker.requestCancel()
             this@ImportController.tracker = tracker
@@ -172,6 +174,35 @@ class ImportController @Inject constructor(
             _state.value = ImportState.Failed(messageOf(e), previous)
         } finally {
             sampler.cancel()
+        }
+    }
+
+    /**
+     * F4: the picked file's size, or null when unknown or not known within [FILE_SIZE_TIMEOUT_MS]. A
+     * hostile provider can hold the query forever, and a binder call ignores Thread.interrupt, so the
+     * lookup runs as its own coroutine on the controller's (IO) scope that this import only awaits:
+     * on timeout (or a cancel) the import goes on without it, the provider is told to stop through the
+     * CancellationSignal, and the lookup is abandoned to finish or not.
+     */
+    @Suppress("TooGenericExceptionCaught") // a failed size lookup is an unknown size
+    private suspend fun sizeWithin(uri: Uri): Long? {
+        val signal = CancellationSignal()
+        val lookup = scope.async {
+            try {
+                fileSize(uri, signal)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        return try {
+            withTimeoutOrNull(FILE_SIZE_TIMEOUT_MS) { lookup.await() }
+        } finally {
+            if (!lookup.isCompleted) {
+                signal.cancel()
+                lookup.cancel()
+            }
         }
     }
 

@@ -2,6 +2,7 @@ package com.androdr.scanner
 
 import android.content.Context
 import android.net.Uri
+import android.os.CancellationSignal
 import android.provider.OpenableColumns
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -61,18 +62,19 @@ object ImportArchive {
      * null when unknown: the provider's [OpenableColumns.SIZE], else its asset descriptor's length. A
      * missing or negative value is unknown. Each source is guarded on its own, so a provider that
      * refuses the query (e.g. a SecurityException) still gets the descriptor fallback; a failure is
-     * logged and read as unknown. Runs interruptibly on IO, so a caller's timeout interrupts a lookup
-     * that blocks interruptibly (#490 F4).
+     * logged and read as unknown. Runs interruptibly on IO, and a cancelled [signal] tells a cooperating
+     * provider to stop; a caller that must not hang on a provider awaits it with a timeout (#490 F4).
      */
-    suspend fun fileSize(context: Context, uri: Uri): Long? = runInterruptible(Dispatchers.IO) {
+    suspend fun fileSize(context: Context, uri: Uri, signal: CancellationSignal? = null): Long? =
+        runInterruptible(Dispatchers.IO) {
         val resolver = context.contentResolver
         sizeAttempt("size column") {
-            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null, signal)?.use { c ->
                 val i = c.getColumnIndex(OpenableColumns.SIZE)
                 if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
             }
         } ?: sizeAttempt("descriptor length") {
-            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+            resolver.openAssetFileDescriptor(uri, "r", signal)?.use { it.length }
         }
     }
 

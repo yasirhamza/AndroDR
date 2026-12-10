@@ -45,7 +45,7 @@ internal fun TestScope.runningControllerFor(orchestrator: ScanOrchestrator): Imp
 private fun controller(orchestrator: ScanOrchestrator, scope: CoroutineScope) =
     ImportController(orchestrator, scope, mockk(relaxed = true)).apply {
         clock = { 0L }
-        fileSize = { null }
+        fileSize = { _, _ -> null }
     }
 
 internal fun cancelControllerScopes() = synchronized(controllerScopes) {

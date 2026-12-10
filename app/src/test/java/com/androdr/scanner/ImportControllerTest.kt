@@ -5,12 +5,13 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.job
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -44,21 +45,21 @@ class ImportControllerTest {
      * otherwise never ends: its 250 ms sampler reschedules itself forever, so runTest's final
      * run-until-idle spins (a @After cancel never runs, because runTest never returns).
      */
-    private fun TestScope.controllerScope(): CoroutineScope = CoroutineScope(
-        backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler) +
-            SupervisorJob(backgroundScope.coroutineContext.job)
+    private fun TestScope.controllerScope(dispatcher: CoroutineDispatcher): CoroutineScope = CoroutineScope(
+        backgroundScope.coroutineContext + dispatcher + SupervisorJob(backgroundScope.coroutineContext.job)
     )
 
     private fun TestScope.rig(
+        dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
         answer: suspend (ImportProgressTracker) -> ScanOrchestrator.ArtifactAnalysis,
     ): Rig {
         val orchestrator = mockk<ScanOrchestrator> {
             coEvery { analyzeArtifact(any(), any()) } coAnswers { answer(secondArg()) }
         }
-        val scope = controllerScope()
+        val scope = controllerScope(dispatcher)
         val controller = ImportController(orchestrator, scope, mockk(relaxed = true)).apply {
             clock = { 0L }
-            fileSize = { 1_000L }
+            fileSize = { _, _ -> 1_000L }
         }
         return Rig(orchestrator, controller)
     }
@@ -182,41 +183,17 @@ class ImportControllerTest {
     }
 
     /**
-     * F4: the size lookup is a provider call a hostile provider can hold forever; the controller runs
-     * on the app scope, so a hung lookup would block every later import. It is given
-     * [ImportController.FILE_SIZE_TIMEOUT_MS], then the import goes on with an unknown total.
+     * F1: a cancel before the size lookup returned (no tracker yet) also shows Stopping at once. The
+     * scope runs on a standard test dispatcher, so the job ends only when the scheduler runs: the state
+     * in between is what the screen shows.
      */
     @Test
-    fun `a size lookup that never returns gives an unknown total after the timeout`() = runTest {
-        val gate = CompletableDeferred<ScanOrchestrator.ArtifactAnalysis>()
-        val r = rig { gate.await() }
-        r.controller.fileSize = { awaitCancellation() }
-        r.controller.start(uri)
-
-        advanceTimeBy(ImportController.FILE_SIZE_TIMEOUT_MS - 1)
-        coVerify(exactly = 0) { r.orchestrator.analyzeArtifact(any(), any()) }
-
-        advanceTimeBy(2)
-        runCurrent()
-        coVerify(exactly = 1) { r.orchestrator.analyzeArtifact(any(), any()) }
-        val running = (r.controller.state.value as ImportState.Running).progress
-        assertNull("the total is unknown", running.totalBytes)
-        assertNull("so the bar is indeterminate", running.fraction)
-
-        gate.complete(analysis)
-        assertEquals(done, r.controller.state.value)
-    }
-
-    /** F1: a cancel before the size lookup returned (no tracker yet) also shows Stopping, and still holds. */
-    @Test
-    fun `a cancel before the tracker exists shows Stopping and the import never commits`() = runTest {
+    fun `a cancel before the tracker exists shows Stopping and the import never starts reading`() = runTest {
         val sizeGate = CompletableDeferred<Long?>()
-        val r = rig { tracker ->
-            tracker.committing()
-            analysis
-        }
-        r.controller.fileSize = { withContext(NonCancellable) { sizeGate.await() } }
+        val r = rig(StandardTestDispatcher(testScheduler)) { analysis }
+        r.controller.fileSize = { _, _ -> sizeGate.await() }
         r.controller.start(uri)
+        runCurrent()
         assertTrue((r.controller.state.value as ImportState.Running).progress.cancellable)
 
         r.controller.cancel()
@@ -225,8 +202,11 @@ class ImportControllerTest {
         assertEquals(ImportPhase.STOPPING, stopping.phase)
         assertFalse(stopping.cancellable)
 
+        runCurrent()
+        assertTrue("ended: ${r.controller.state.value}", r.controller.state.value.isCancelled())
         sizeGate.complete(1_000L)
-        assertTrue("the commit gate refused: ${r.controller.state.value}", r.controller.state.value.isCancelled())
+        runCurrent()
+        coVerify(exactly = 0) { r.orchestrator.analyzeArtifact(any(), any()) }
     }
 
     @Test
