@@ -22,7 +22,9 @@ import kotlin.random.Random
 /**
  * Characterization of [TelemetryStore.persistChunk] for fresh imports and re-imports (#490): the
  * full [ChunkResult], the row counts, and a digest of every stored row, pinned on the store as it
- * was before re-imports stopped encoding records whose fact already exists.
+ * was before re-imports stopped encoding records whose fact already exists. The golden digests cover
+ * deflated bodies, so they depend on the JDK's zlib output: a JDK whose zlib deflates differently
+ * changes them without any change in the store.
  */
 @RunWith(RobolectricTestRunner::class)
 class TelemetryStoreReimportTest {
