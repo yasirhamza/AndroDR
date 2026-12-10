@@ -19,6 +19,7 @@ import com.androdr.ioc.IndicatorResolver
 import com.androdr.sigma.LiveRecordBuilders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -47,6 +48,12 @@ class ScanRepository @Inject constructor(
         Pager(PagingConfig(pageSize = SCAN_PAGE_SIZE, enablePlaceholders = false)) {
             ScanPagingSource(db, scanResultDao)
         }.flow
+
+    /**
+     * True while a live scan or an import session holds the writer lock ([ScanLock.writerRunning]): a
+     * scan started meanwhile would only queue behind it (#490 F13).
+     */
+    val writerRunning: StateFlow<Boolean> get() = scanLock.writerRunning
 
     /** True while at least one scan is listed (History's empty state). */
     val hasScans: Flow<Boolean> = scanResultDao.anyComplete()

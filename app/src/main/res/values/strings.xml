@@ -9,6 +9,7 @@
 
     <!-- Dashboard -->
     <string name="run_scan">Run Scan</string>
+    <string name="run_scan_busy">An import or scan is running; you can scan once it ends.</string>
     <string name="scanning">Scanning…</string>
     <string name="updating_intel">Updating threat intel…</string>
 

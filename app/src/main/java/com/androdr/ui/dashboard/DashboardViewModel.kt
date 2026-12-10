@@ -99,6 +99,13 @@ class DashboardViewModel @Inject constructor(
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     /**
+     * False while a scan or import holds the store's writer lock (an import holds it for its whole
+     * run): "Scan now" would only queue behind it, so it is not offered (#490 F13; as History's delete).
+     */
+    val scanAllowed: StateFlow<Boolean> = repository.writerRunning.map { !it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, !repository.writerRunning.value)
+
+    /**
      * True while a scan is blocked on the pre-scan threat-intel refresh. Lets
      * the Dashboard show "Updating threat intel…" instead of a generic
      * "Scanning…" with a non-advancing bar during the (potentially ~30s)
