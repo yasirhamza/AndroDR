@@ -50,6 +50,16 @@
     "reference": "feed:amnesty-investigations#NoviSpy"
   },
   {
+    "packageName": "com.acjvxogy.dfmtdk",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, trojanised PicsArt build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
     "packageName": "com.aerovia.mobile",
     "name": "Android.MagicAd",
     "category": "MALWARE",
@@ -760,6 +770,16 @@
     "reference": "https://thehackernews.com/2025/07/iran-linked-dchspy-android-malware.html"
   },
   {
+    "packageName": "com.icontrol.protector",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, recovered customer build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
     "packageName": "com.ispyoo",
     "name": "TheTruthSpy",
     "category": "STALKERWARE",
@@ -970,6 +990,26 @@
     "reference": "https://www.humansecurity.com/learn/blog/satori-threat-intelligence-disruption-badbox-2-0/"
   },
   {
+    "packageName": "com.ninja.magic.safe",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, recovered customer build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
+    "packageName": "com.node.quick.pure",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, recovered customer build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
     "packageName": "com.oblivion.client",
     "name": "Oblivion RAT",
     "category": "SPYWARE",
@@ -1110,6 +1150,16 @@
     "reference": "https://www.welivesecurity.com/en/eset-research/fake-call-logs-real-payments-how-callphantom-tricks-android-users/"
   },
   {
+    "packageName": "com.ref.labagent",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, recovered customer build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
     "packageName": "com.rhythmball.music.runner",
     "name": "Android.MagicAd",
     "category": "MALWARE",
@@ -1138,6 +1188,36 @@
     "description": "Cocospy/FoneMonitor stalkerware \u2014 if not self-installed, contact a DV hotline",
     "source": "stalkerware-indicators",
     "reference": "feed:stalkerware-indicators#Cocospy"
+  },
+  {
+    "packageName": "com.se.lfi.p00",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, config-shell package (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
+    "packageName": "com.se.lfi.p01",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, config-shell package (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
+    "packageName": "com.se.lfi.p11",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, config-shell package (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "packageName": "com.serv.services",
@@ -1218,6 +1298,26 @@
     "description": "Cerberus stalkerware alias \u2014 if not self-installed, contact a DV hotline",
     "source": "stalkerware-indicators",
     "reference": "feed:stalkerware-indicators#Cerberus"
+  },
+  {
+    "packageName": "com.tiktok.premium.pro",
+    "name": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka fraud-framework stager package that the adult-themed 'TikTok18 premium' dropper installs and launches (ThreatFabric, 2026-11). Uninstall it and check Accessibility and Developer options > Wireless debugging.",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all"
+  },
+  {
+    "packageName": "com.tool.move.good",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, recovered customer build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "packageName": "com.track.app.base",
@@ -1408,6 +1508,16 @@
     "description": "Manic implant impersonating a vendor system utility",
     "source": "threat_research",
     "reference": "https://www.threatfabric.com/blogs/manic-blend-between-banking-malware-and-spyware"
+  },
+  {
+    "packageName": "net.mobile.gateway.sn55",
+    "name": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) Android RAT/banking-fraud toolkit, recovered customer build (CloudSEK, 2026-11). Distinct from the GodFather banking trojan. Package names change per buyer; uninstall and revoke Accessibility/device admin.",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "packageName": "net.yy.vwork",
