@@ -57,10 +57,15 @@ class DumpsysSectionParser {
         serviceNames: Set<String>
     ): Map<String, String> = extractSectionsAndHeader(stream, serviceNames).sections
 
+    /**
+     * [checkCancelled] runs at every section header and throws to stop the read (the importer passes
+     * its coroutine's `ensureActive`, #490); it changes no result.
+     */
     fun extractSectionsAndHeader(
         stream: InputStream,
         serviceNames: Set<String>,
         clock: DumpsysClock = DumpsysClock.ASSUMED_UTC,
+        checkCancelled: () -> Unit = {},
     ): DumpstateSections {
         val results = mutableMapOf<String, StringBuilder>()
         var currentSection: String? = null
@@ -73,6 +78,7 @@ class DumpsysSectionParser {
                 }
                 val name = extractServiceName(line)
                 if (name != null) {
+                    checkCancelled()
                     currentSection = if (name in serviceNames) {
                         results[name] = StringBuilder()
                         name
@@ -97,13 +103,16 @@ class DumpsysSectionParser {
         }.getOrNull()
     }
 
-    fun extractSystemProperties(stream: InputStream): String? {
+    /** [checkCancelled] runs at every dashed (section) line; see [extractSectionsAndHeader]. */
+    fun extractSystemProperties(stream: InputStream, checkCancelled: () -> Unit = {}): String? {
         val sb = StringBuilder()
         var inSection = false
 
         BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
             var line = reader.readLine()
             while (line != null) {
+                // Every section starts with a dashed line: a cancel ends the read there (#490 F2).
+                if (line.startsWith("-")) checkCancelled()
                 when {
                     !inSection && SYSTEM_PROPS_HEADER.containsMatchIn(line) -> inSection = true
                     inSection && (isSectionBoundary(line) || SYSTEM_PROPS_HEADER.containsMatchIn(line)) ->

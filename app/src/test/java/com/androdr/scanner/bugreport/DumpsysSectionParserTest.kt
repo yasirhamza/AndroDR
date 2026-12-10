@@ -16,6 +16,60 @@ class DumpsysSectionParserTest {
     private fun streamOf(text: String) =
         ByteArrayInputStream(text.toByteArray(Charsets.UTF_8))
 
+    /**
+     * #490 F2: the section loop checks for cancellation at every section, so a cancel during a large
+     * read stops it at the next section instead of after the whole file. Counted in sections, not time.
+     */
+    @Test
+    fun `a cancel stops the section read at the next section`() {
+        val text = (1..50).joinToString("\n") { "DUMP OF SERVICE s$it:\nline a\nline b" }
+        var sectionsSeen = 0
+        var cancelledAt: Int? = null
+        val thrown = runCatching {
+            parser.extractSectionsAndHeader(streamOf(text), setOf("s1", "s2"), checkCancelled = {
+                sectionsSeen++
+                if (cancelledAt != null) throw kotlinx.coroutines.CancellationException("cancelled")
+                if (sectionsSeen == 3) cancelledAt = sectionsSeen
+            })
+        }.exceptionOrNull()
+        assertTrue("the read ends in cancellation: $thrown", thrown is kotlinx.coroutines.CancellationException)
+        assertTrue("sections read after the cancel: ${sectionsSeen - cancelledAt!!}", sectionsSeen - cancelledAt!! <= 1)
+    }
+
+    @Test
+    fun `a cancel stops the system properties pre-pass at the next section`() {
+        // No SYSTEM PROPERTIES section, so without a check the pre-pass reads the whole file.
+        val text = (1..50).joinToString("\n") { "------ SERVICE s$it ------\nline a" }
+        var sectionsSeen = 0
+        var cancelledAt: Int? = null
+        val thrown = runCatching {
+            parser.extractSystemProperties(streamOf(text), checkCancelled = {
+                sectionsSeen++
+                if (cancelledAt != null) throw kotlinx.coroutines.CancellationException("cancelled")
+                if (sectionsSeen == 3) cancelledAt = sectionsSeen
+            })
+        }.exceptionOrNull()
+        assertTrue("the read ends in cancellation: $thrown", thrown is kotlinx.coroutines.CancellationException)
+        assertTrue(sectionsSeen - cancelledAt!! <= 1)
+    }
+
+    @Test
+    fun `the cancellation check changes no parse result`() {
+        val text = File(
+            listOf("src/test/resources", "app/src/test/resources").first { File(it).isDirectory },
+            "fixtures/bugreport-minimal-all-sections.txt",
+        ).readText()
+        val names = setOf("package", "dbinfo", "platform_compat", "power", "tombstone", "accessibility")
+        var checks = 0
+        assertEquals(
+            parser.extractSectionsAndHeader(streamOf(text), names),
+            parser.extractSectionsAndHeader(streamOf(text), names, checkCancelled = { checks++ }),
+        )
+        assertTrue("the check ran", checks > 0)
+        assertEquals(parser.extractSystemProperties(streamOf(text)),
+            parser.extractSystemProperties(streamOf(text), checkCancelled = {}))
+    }
+
     @Test
     fun `extracts section with DUMP OF SERVICE header`() {
         val dumpstate = """

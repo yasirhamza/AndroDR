@@ -20,7 +20,9 @@ import com.androdr.scanner.bugreport.TypedTelemetry
 import com.androdr.scanner.bugreport.WakelockParser
 import com.androdr.sigma.Finding
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.zip.ZipInputStream
@@ -101,7 +103,7 @@ class BugReportAnalyzer @Inject constructor(
                     var entry = zip.nextEntry
                     while (entry != null) {
                         if (!entry.isDirectory && ArtifactSniffer.isDumpstateEntry(entry.name)) {
-                            val sysPropsText = sectionParser.extractSystemProperties(zip)
+                            val sysPropsText = sectionParser.extractSystemProperties(zip) { ensureActive() }
                             clock = DumpsysClock.fromSystemProperties(sysPropsText)
                             if (sysPropsText != null) {
                                 val now = System.currentTimeMillis()
@@ -125,6 +127,8 @@ class BugReportAnalyzer @Inject constructor(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to extract source device identity: ${e.message}")
         }
@@ -150,7 +154,9 @@ class BugReportAnalyzer @Inject constructor(
                     while (entry != null) {
                         if (!entry.isDirectory && ArtifactSniffer.isDumpstateEntry(entry.name)) {
                             Log.d(TAG, "Found dumpstate entry: ${entry.name}")
-                            val dumpstate = sectionParser.extractSectionsAndHeader(zip, neededSections, clock)
+                            val dumpstate = sectionParser.extractSectionsAndHeader(zip, neededSections, clock) {
+                                ensureActive()
+                            }
                             val sections = dumpstate.sections
                             Log.d(TAG, "Extracted ${sections.size} sections: ${sections.keys}")
 
@@ -164,6 +170,7 @@ class BugReportAnalyzer @Inject constructor(
                                     )
                                 }
                                 for (mod in sectionModules) {
+                                    ensureActive()
                                     for (sectionName in mod.targetSections!!) {
                                         val sectionText = sections[sectionName] ?: continue
                                         val result = mod.analyze(sectionText, iocResolver, sourceDevice, clock)
@@ -196,6 +203,8 @@ class BugReportAnalyzer @Inject constructor(
                         entry = try { zip.nextEntry } catch (_: Exception) { null }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to read zip contents (pass 1): ${e.message}")
                 return@withContext BugReportAnalysisResult(moduleTelemetry = moduleTelemetry)
@@ -220,12 +229,15 @@ class BugReportAnalyzer @Inject constructor(
                         }
                     }
                     for (mod in rawModules) {
+                        ensureActive()
                         val result = mod.analyzeRaw(entrySequence, iocResolver, sourceDevice)
                         processModuleResult(
                             mod, result, moduleTelemetry, moduleTyped, boundTrips
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to read zip contents (pass 2): ${e.message}")
             }
