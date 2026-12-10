@@ -107,7 +107,7 @@ class BugReportScreenPreviousImportTest {
     @Test
     fun `after a failed import earlier results appear only under the previous-import header`() {
         var calls = 0
-        screen({ if (calls++ == 0) clean else throw IllegalStateException("unreadable zip") }) { vm ->
+        screen({ if (calls++ == 0) clean else error("unreadable zip") }) { vm ->
             pick(vm)
             pick(vm)
 

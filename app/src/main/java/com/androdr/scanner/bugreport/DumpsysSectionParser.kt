@@ -61,8 +61,8 @@ class DumpsysSectionParser {
     ): Map<String, String> = extractSectionsAndHeader(stream, serviceNames).sections
 
     /**
-     * [checkCancelled] runs at every section header and every [CANCEL_CHECK_LINES] lines, and throws to stop the read (the importer passes
-     * its coroutine's `ensureActive`, #490); it changes no result.
+     * [checkCancelled] runs at every section header and every [CANCEL_CHECK_LINES] lines, and throws
+     * to stop the read (the importer passes its coroutine's `ensureActive`, #490); it changes no result.
      */
     fun extractSectionsAndHeader(
         stream: InputStream,
