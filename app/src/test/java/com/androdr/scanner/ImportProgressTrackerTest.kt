@@ -18,10 +18,29 @@ class ImportProgressTrackerTest {
         t.onBytes(0)
         t.onBytes(-5)
         assertEquals(500L, t.snapshot().bytesRead)
-        t.onBytes(2_000)
-        assertEquals(1.0f, t.snapshot().fraction!!, 0.0f)
-        t.onBytes(10)
-        assertEquals(1.0f, t.snapshot().fraction!!, 0.0f)
+        t.onBytes(500)
+        assertEquals("reading exactly the total is 100%", 1.0f, t.snapshot().fraction!!, 0.0f)
+    }
+
+    /**
+     * F5: a provider that reports too small a size made the bar sit at 100% with "less than a minute
+     * left" for the rest of the read. Once more bytes than the total are read, the total is unreliable:
+     * the bar turns indeterminate (never a smaller number) and no time left is shown, for good.
+     */
+    @Test fun `reading past a too-small total turns indeterminate with no time left`() {
+        now = 0
+        val t = tracker(10)
+        repeat(20) { now += 1_000; t.onBytes(1); t.snapshot() }
+        val s = t.snapshot()
+        assertEquals(20L, s.bytesRead)
+        assertNull("indeterminate, not a capped 100%", s.fraction)
+        assertNull(s.timeLeftMs)
+
+        val big = tracker(10)
+        now += 20_000
+        big.onBytes(50)
+        assertNull(big.snapshot().fraction)
+        assertNull(big.snapshot().timeLeftMs)
     }
 
     @Test fun `unknown total gives null fraction and null time left`() {

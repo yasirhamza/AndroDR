@@ -49,6 +49,7 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
     private var timeLeft: Long? = null
     private var cancelRequested = false
     private var committed = false
+    private var totalUnreliable = false
 
     private class Sample(val timeMs: Long, val bytes: Long)
 
@@ -100,8 +101,11 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
         sampleIfDue(now)
         val elapsed = now - startMs
         val reading = phase == ImportPhase.READING
+        // F5: more bytes than the reported total means the total is wrong; from then on this import's
+        // bar is indeterminate (never a smaller number) and no time left is estimated.
+        if (total != null && bytes > total) totalUnreliable = true
         var fraction: Float? = null
-        if (reading && total != null) {
+        if (reading && total != null && !totalUnreliable) {
             maxFraction = maxOf(maxFraction, minOf(1f, bytes.toFloat() / total))
             fraction = maxFraction
         }
