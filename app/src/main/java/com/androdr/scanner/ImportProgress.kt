@@ -13,7 +13,8 @@ const val TIME_LEFT_WINDOW_MS = 30_000L
 
 private const val SAMPLE_INTERVAL_MS = 1_000L
 
-enum class ImportPhase { READING, FINISHING }
+/** READING the file, FINISHING it (evaluation and commit), or STOPPING after an accepted cancel (#490 F1). */
+enum class ImportPhase { READING, FINISHING, STOPPING }
 
 data class ImportProgress(
     val phase: ImportPhase,
@@ -67,7 +68,7 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
 
     /** The read is over: the screen's phase turns to Finishing. Cancel stays open until [committing]. */
     fun finishing() {
-        synchronized(lock) { phase = ImportPhase.FINISHING }
+        synchronized(lock) { if (phase == ImportPhase.READING) phase = ImportPhase.FINISHING }
     }
 
     /**
@@ -85,11 +86,12 @@ class ImportProgressTracker(totalBytes: Long?, private val clock: () -> Long) {
     /**
      * Asks to cancel the import: true (accepted) until [committing], false after it. A cancel that
      * landed after the commit would abort a saved import, removing its scan but not its alerts, so
-     * the commit runs to the end.
+     * the commit runs to the end. An accepted cancel turns the phase to [ImportPhase.STOPPING].
      */
     fun requestCancel(): Boolean = synchronized(lock) {
         if (committed) return false
         cancelRequested = true
+        phase = ImportPhase.STOPPING
         true
     }
 

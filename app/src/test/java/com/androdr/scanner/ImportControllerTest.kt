@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -14,8 +15,10 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -149,6 +152,55 @@ class ImportControllerTest {
         assertEquals(ImportState.Done(analysis), r.controller.state.value)
     }
 
+    /**
+     * F1: the job's cancel stops the sampler at once, so the cancel itself must publish the Stopping
+     * state; otherwise the last Running(cancellable) sample stays on screen, Cancel included, until the
+     * import has unwound (seconds for a large file).
+     */
+    @Test
+    fun `an accepted cancel shows Stopping at once, before the import ends`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val r = rig { tracker ->
+            // Unwinding takes a while and does not notice the cancel until its commit gate.
+            withContext(NonCancellable) { gate.await() }
+            tracker.committing()
+            analysis
+        }
+        r.controller.start(uri)
+
+        r.controller.cancel()
+
+        val stopping = (r.controller.state.value as ImportState.Running).progress
+        assertEquals(ImportPhase.STOPPING, stopping.phase)
+        assertFalse("no second Cancel", stopping.cancellable)
+        assertNull("Stopping is indeterminate", stopping.fraction)
+
+        gate.complete(Unit)
+        assertTrue(r.controller.state.value.isCancelled())
+    }
+
+    /** F1: a cancel before the size lookup returned (no tracker yet) also shows Stopping, and still holds. */
+    @Test
+    fun `a cancel before the tracker exists shows Stopping and the import never commits`() = runTest {
+        val sizeGate = CompletableDeferred<Long?>()
+        val r = rig { tracker ->
+            tracker.committing()
+            analysis
+        }
+        r.controller.fileSize = { withContext(NonCancellable) { sizeGate.await() } }
+        r.controller.start(uri)
+        assertTrue((r.controller.state.value as ImportState.Running).progress.cancellable)
+
+        r.controller.cancel()
+
+        val stopping = (r.controller.state.value as ImportState.Running).progress
+        assertEquals(ImportPhase.STOPPING, stopping.phase)
+        assertFalse(stopping.cancellable)
+
+        sizeGate.complete(1_000L)
+        assertTrue("the commit gate refused: ${r.controller.state.value}", r.controller.state.value.isCancelled())
+    }
+
     @Test
     fun `failure message is capped`() = runTest {
         val r = rig { throw IllegalStateException("x".repeat(ImportController.MAX_ERROR_MESSAGE_LEN + 50)) }
@@ -192,4 +244,6 @@ class ImportControllerTest {
         assertTrue(src.contains("SystemClock::elapsedRealtime"))
         assertFalse("wall-clock jumps would bend elapsed and time-left", src.contains("currentTimeMillis"))
     }
+
+    private fun ImportState.isCancelled() = this is ImportState.Cancelled
 }

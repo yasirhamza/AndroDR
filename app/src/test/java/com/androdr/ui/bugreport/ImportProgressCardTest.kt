@@ -77,6 +77,19 @@ class ImportProgressCardTest {
         composeRule.onNodeWithText("Importing…").assertDoesNotExist()
     }
 
+    /** F1: an accepted cancel says Stopping at once; no percent (indeterminate) and no second Cancel. */
+    @Test
+    fun `stopping phase says stopping with no cancel and no percent`() {
+        composeRule.setContent {
+            ImportProgressCard(progress(phase = ImportPhase.STOPPING, fraction = 0.42f, cancellable = true), {})
+        }
+        composeRule.onNodeWithText("Stopping…").assertExists()
+        composeRule.onNodeWithText("Importing…").assertDoesNotExist()
+        composeRule.onNodeWithText("Cancel").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Import progress, 42 percent").assertDoesNotExist()
+        composeRule.onNodeWithText("about 2 min left").assertDoesNotExist()
+    }
+
     @Test
     fun `cancel then stop import calls onCancel once`() {
         var calls = 0

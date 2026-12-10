@@ -143,10 +143,30 @@ class ImportProgressTrackerTest {
         assertTrue("cancellation, not $thrown", thrown is kotlinx.coroutines.CancellationException)
     }
 
-    @Test fun `finishing after an accepted cancel does not throw`() {
+    @Test fun `finishing after an accepted cancel does not throw and stays Stopping`() {
         val t = tracker(100)
         assertTrue(t.requestCancel())
         t.finishing()
+        assertEquals("the screen keeps saying Stopping", ImportPhase.STOPPING, t.snapshot().phase)
+    }
+
+    // #490 F1: an accepted cancel turns the phase to Stopping at once, an indeterminate bar with no Cancel.
+    @Test fun `an accepted cancel reports Stopping, indeterminate and not cancellable`() {
+        val t = tracker(100)
+        t.onBytes(40)
+        assertTrue(t.requestCancel())
+        val s = t.snapshot()
+        assertEquals(ImportPhase.STOPPING, s.phase)
+        assertNull("Stopping is indeterminate", s.fraction)
+        assertNull(s.timeLeftMs)
+        assertTrue(!s.cancellable)
+    }
+
+    @Test fun `a refused cancel leaves the phase alone`() {
+        val t = tracker(100)
+        t.finishing()
+        t.committing()
+        assertTrue(!t.requestCancel())
         assertEquals(ImportPhase.FINISHING, t.snapshot().phase)
     }
 }

@@ -95,23 +95,30 @@ class ImportController @Inject constructor(
 
     /**
      * Cancels the running import until its commit starts: its session is aborted, so nothing of it is
-     * kept. Ignored once it is committing ([ImportProgress.cancellable] is then false); it ends Done
-     * (or Failed).
+     * kept, and the state turns to [ImportPhase.STOPPING] at once. Ignored once it is committing
+     * ([ImportProgress.cancellable] is then false); it ends Done (or Failed).
      */
     fun cancel() {
         val running = synchronized(lock) {
+            val running = job ?: return
             val t = tracker
-            when {
-                t != null && !t.requestCancel() -> null
-                else -> {
-                    // Before its tracker exists the import has read nothing; the request reaches the
-                    // tracker as soon as it is made (see run), so committing() refuses to start.
-                    cancelRequested = true
-                    job
-                }
+            if (t != null && !t.requestCancel()) return
+            // Before its tracker exists the import has read nothing; the request reaches the
+            // tracker as soon as it is made (see run), so committing() refuses to start.
+            cancelRequested = true
+            // F1: the job's cancel stops the sampler at once, so the Stopping state is published here;
+            // otherwise the last sample, Cancel included, would stay on screen until the import unwinds.
+            _state.update {
+                if (it !is ImportState.Running) it
+                else ImportState.Running(
+                    t?.snapshot() ?: it.progress.copy(
+                        phase = ImportPhase.STOPPING, fraction = null, timeLeftMs = null, cancellable = false,
+                    )
+                )
             }
+            running
         }
-        running?.cancel()
+        running.cancel()
     }
 
     /** Done, Failed or Cancelled back to Idle, once the screen has shown it; a running import is left alone. */

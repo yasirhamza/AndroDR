@@ -51,7 +51,8 @@ fun formatRecords(records: Long, locale: Locale): String = NumberFormat.getInteg
 @Composable
 fun ImportProgressCard(progress: ImportProgress, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     var confirming by remember { mutableStateOf(false) }
-    LaunchedEffect(progress.cancellable) { if (!progress.cancellable) confirming = false }
+    val canCancel = progress.cancellable && progress.phase != ImportPhase.STOPPING
+    LaunchedEffect(canCancel) { if (!canCancel) confirming = false }
     val context = LocalContext.current
     val locale = context.resources.configuration.locales[0]
     Card(
@@ -59,15 +60,19 @@ fun ImportProgressCard(progress: ImportProgress, onCancel: () -> Unit, modifier:
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val stopping = progress.phase == ImportPhase.STOPPING
             Text(
                 text = stringResource(
-                    if (progress.phase == ImportPhase.FINISHING) R.string.import_progress_finishing
-                    else R.string.import_progress_title,
+                    when (progress.phase) {
+                        ImportPhase.READING -> R.string.import_progress_title
+                        ImportPhase.FINISHING -> R.string.import_progress_finishing
+                        ImportPhase.STOPPING -> R.string.import_progress_stopping
+                    }
                 ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            ProgressBar(progress.fraction)
+            ProgressBar(if (stopping) null else progress.fraction)
             Text(
                 text = stringResource(
                     R.string.import_progress_counts,
@@ -77,21 +82,21 @@ fun ImportProgressCard(progress: ImportProgress, onCancel: () -> Unit, modifier:
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            progress.timeLeftMs?.let {
+            progress.timeLeftMs?.takeUnless { stopping }?.let {
                 Text(
                     text = timeLeftText(context.resources, it),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (progress.cancellable) {
+            if (canCancel) {
                 TextButton(onClick = { confirming = true }) {
                     Text(stringResource(R.string.import_progress_cancel))
                 }
             }
         }
     }
-    if (confirming && progress.cancellable) {
+    if (confirming && canCancel) {
         CancelConfirmDialog(
             onStop = {
                 confirming = false

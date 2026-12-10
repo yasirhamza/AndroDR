@@ -623,6 +623,7 @@
     <string name="import_time_left_hours">about %1$d h %2$d min left</string>
     <string name="import_progress_title">Importing\u2026</string>
     <string name="import_progress_finishing">Finishing up\u2026</string>
+    <string name="import_progress_stopping">Stopping\u2026</string>
     <string name="import_progress_counts" tools:ignore="PluralsCandidate">%1$s records \u00b7 %2$s elapsed</string>
     <string name="import_progress_semantics" tools:ignore="PluralsCandidate">Import progress, %1$d percent</string>
     <string name="import_progress_cancel">Cancel</string>
