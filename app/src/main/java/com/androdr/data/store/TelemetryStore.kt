@@ -85,7 +85,8 @@ class TelemetryStore @Inject constructor(
         val prepared = chunk.map { prepare(service, source, capturedAt, it, counter) }
         return db.withTransaction {
             // Every fact is offered to INSERT OR IGNORE, as before: an ignored insert still uses up
-            // a fact id, so offering only the new ones would change the ids later facts get.
+            // a fact id (AUTOINCREMENT's sqlite_sequence advances; pinned by TelemetryStoreReimportTest),
+            // so offering only the new ones would change the ids later facts get.
             val (ids, isNew) = factIds(service, prepared)
             val newBodies = encodeNew(service, prepared, isNew, deflater)
             if (newBodies.isNotEmpty()) bodies.insertIgnore(newBodies)

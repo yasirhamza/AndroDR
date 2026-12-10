@@ -69,6 +69,27 @@ class TelemetryStoreReimportTest {
         assertArrayEquals("observedThisScanByChunkIndex", observedNow, r.observedThisScanByChunkIndex)
     }
 
+    /**
+     * F12: what an ignored `INSERT OR IGNORE` does to the AUTOINCREMENT fact id sequence, on this
+     * schema and SQLite. Pins the comment in [TelemetryStore.persistChunk] (and the spec's A2).
+     */
+    @Test
+    fun `an ignored INSERT OR IGNORE uses up a fact id`() {
+        val db = f.db.openHelper.writableDatabase
+        fun insert(verb: String, key: Int) = db.execSQL(
+            "$verb INTO telemetry_record (service, factKey, timePrecision, bodyHash, firstSource, " +
+                "firstCapturedAt, firstStrippedKeys) VALUES ('svc', x'0$key', 'EXACT', x'00', 'LIVE_SCAN', 0, 0)"
+        )
+        fun seq() = f.count("SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'telemetry_record'")
+        insert("INSERT", 1)
+        val first = seq()
+        repeat(3) { insert("INSERT OR IGNORE", 1) }
+        assertEquals("each ignored insert advances the sequence", first + 3, seq())
+        insert("INSERT", 2)
+        assertEquals("so the next new fact's id skips the three", first + 4,
+            f.count("SELECT id FROM telemetry_record WHERE factKey = x'02'"))
+    }
+
     /** Rows in `record_body`, `telemetry_record`, `scan_record`, then the fact id sequence. */
     private fun counts() = listOf("record_body", "telemetry_record", "scan_record")
         .map { f.count("SELECT COUNT(*) FROM $it") } +
