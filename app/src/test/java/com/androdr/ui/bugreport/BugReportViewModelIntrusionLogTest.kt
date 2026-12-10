@@ -11,6 +11,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -40,7 +41,9 @@ class BugReportViewModelIntrusionLogTest {
     fun setUp() = Dispatchers.setMain(mainDispatcher)
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private fun stats() = IntrusionLogStats(
         dnsEventCount = 3, connectEventCount = 1, securityEventCount = 2,
@@ -48,12 +51,17 @@ class BugReportViewModelIntrusionLogTest {
         earliestEventMs = null, latestEventMs = null
     )
 
+    private fun TestScope.vm(orchestrator: ScanOrchestrator) = BugReportViewModel(
+        controllerFor(orchestrator), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+        savedScans(),
+    )
+
     @Test
     fun `failed persist surfaces an error and no summary card`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             ScanOrchestrator.IntrusionLogPersistException(RuntimeException("db write failed"))
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -73,9 +81,9 @@ class BugReportViewModelIntrusionLogTest {
         val result = IntrusionLogAnalysisResult(
             stats = stats()
         )
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -94,9 +102,9 @@ class BugReportViewModelIntrusionLogTest {
     @Test
     fun `a failed analysis surfaces an error and no summary card`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             IntrusionLogAnalyzer.IntrusionLogAnalysisException(RuntimeException("unreadable zip"))
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -124,9 +132,9 @@ class BugReportViewModelIntrusionLogTest {
         val result = IntrusionLogAnalysisResult(
             stats = stats()
         )
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
@@ -136,36 +144,45 @@ class BugReportViewModelIntrusionLogTest {
     @Test
     fun `a bug report import records BUG_REPORT as the analyzed artifact`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.BugReport(
                 BugReportAnalyzer.BugReportAnalysisResult()
             )
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
 
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
         assertEquals(ArtifactType.BUG_REPORT, vm.analyzedArtifact.value)
     }
 
+    /**
+     * #490 F3: a failed import saves nothing and the previous import stays, shown under the error card
+     * and under a "Showing your previous import" header ([BugReportViewModel.shownIsPrevious]); the
+     * screen then words its label and summary as the previous import's, never as the failed file's
+     * (BugReportScreenPreviousImportTest). With no previous import there is no label at all
+     * (`a failed analysis surfaces an error and no summary card`).
+     */
     @Test
-    fun `a failed analysis clears the previous artifact label`() = runTest {
+    fun `after a failed analysis earlier results show only as the previous import`() = runTest {
         val orchestrator = mockk<ScanOrchestrator>()
         val result = IntrusionLogAnalysisResult(
             stats = stats()
         )
-        coEvery { orchestrator.analyzeArtifact(any()) } returns
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } returns
             ScanOrchestrator.ArtifactAnalysis.IntrusionLog(result)
-        val vm = BugReportViewModel(orchestrator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = vm(orchestrator)
         vm.analyzeUri(mockk<Uri>(relaxed = true))
         assertEquals(ArtifactType.INTRUSION_LOG, vm.analyzedArtifact.value)
 
-        coEvery { orchestrator.analyzeArtifact(any()) } throws
+        coEvery { orchestrator.analyzeArtifact(any(), any()) } throws
             ScanOrchestrator.UnrecognizedArtifactException()
         vm.analyzeUri(mockk<Uri>(relaxed = true))
 
-        assertNull(
-            "a stale label would attribute the old artifact's identity to a failed import",
-            vm.analyzedArtifact.value
-        )
+        assertNotNull(vm.errorMessage.value)
+        // #356 intent, restored: no earlier result may read as the failed file's. Whatever of the previous
+        // import stays on screen comes under the "Showing your previous import" header.
+        assertTrue("previous results are shown only as the previous import", vm.shownIsPrevious.value)
+        assertEquals(ArtifactType.INTRUSION_LOG, vm.analyzedArtifact.value)
+        assertEquals(stats(), vm.intrusionLogSummary.value)
     }
 }

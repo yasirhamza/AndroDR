@@ -1,14 +1,6 @@
-package com.androdr.ui.bugreport
+package com.androdr.scanner
 
-import android.net.Uri
 import com.androdr.data.model.TelemetryState
-import com.androdr.scanner.WriteResult
-
-/** What the import preflight asks the user before a tight import starts. */
-data class PreflightPrompt(val uri: Uri, val estimateBytes: Long?, val freeBytes: Long?) {
-    /** Low space is claimed only when a size estimate exists; otherwise the dialog says the size is unknown. */
-    val sizeUnknown: Boolean get() = estimateBytes == null
-}
 
 /** Why an import was not fully stored, when it was not. */
 sealed interface ImportNotice {

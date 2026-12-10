@@ -19,6 +19,8 @@ import com.androdr.ioc.IndicatorResolver
 import com.androdr.sigma.LiveRecordBuilders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
@@ -47,6 +49,12 @@ class ScanRepository @Inject constructor(
             ScanPagingSource(db, scanResultDao)
         }.flow
 
+    /**
+     * True while a live scan or an import session holds the writer lock ([ScanLock.writerRunning]): a
+     * scan started meanwhile would only queue behind it (#490 F13).
+     */
+    val writerRunning: StateFlow<Boolean> get() = scanLock.writerRunning
+
     /** True while at least one scan is listed (History's empty state). */
     val hasScans: Flow<Boolean> = scanResultDao.anyComplete()
 
@@ -61,6 +69,15 @@ class ScanRepository @Inject constructor(
     /** The two newest COMPLETE live scans (the Dashboard's diff, spec §5.4), re-read when scans change. */
     val latestTwoLive: Flow<List<ScanResult>> = db.tableChanges(arrayOf("ScanResult"))
         .map { scanResultDao.livePagedAfter(Long.MAX_VALUE, 2) }
+        .flowOn(Dispatchers.IO)
+
+    /**
+     * Scan [id] while it is saved (COMPLETE); null once it is deleted (or if it never was). Re-read
+     * whenever scans change, so a History delete reaches a screen that shows the scan (#490 F3).
+     */
+    fun savedScan(id: Long): Flow<ScanResult?> = db.tableChanges(arrayOf("ScanResult"))
+        .map { scanResultDao.completeById(id) }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
     /** Whether scan [id] is saved (COMPLETE). */

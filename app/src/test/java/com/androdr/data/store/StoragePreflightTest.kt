@@ -176,7 +176,7 @@ class StoragePreflightTest {
         assertEquals(1_200, r.scan.triggeredCount)
         assertEquals(0L, w.count("SELECT COUNT(*) FROM scan_finding"))
         assertTrue("the card says how much to free", r.spaceToFree > 0)
-        val card = com.androdr.ui.bugreport.ImportCard.from(r, truncated = false, boundTrips = emptyList())!!
+        val card = com.androdr.scanner.ImportCard.from(r, truncated = false, boundTrips = emptyList())!!
         assertEquals(1_200L, card.unsavedFindings)
         assertTrue(!card.findingsComplete)
     }

@@ -9,6 +9,7 @@
 
     <!-- Dashboard -->
     <string name="run_scan">Run Scan</string>
+    <string name="run_scan_busy">An import or scan is running; you can scan once it ends.</string>
     <string name="scanning">Scanning…</string>
     <string name="updating_intel">Updating threat intel…</string>
 
@@ -112,6 +113,11 @@
     <!-- Names which artifact the sniffer actually routed to, above the findings list -->
     <string name="bugreport_analyzed_bug_report">Analyzed: system diagnostic (bug report)</string>
     <string name="bugreport_analyzed_intrusion_log">Analyzed: intrusion log export</string>
+    <string name="bugreport_previous_bug_report">Previous import: system diagnostic (bug report)</string>
+    <string name="bugreport_previous_intrusion_log">Previous import: intrusion log export</string>
+    <string name="bugreport_previous_import_header">Showing your previous import from %1$s</string>
+    <string name="bugreport_previous_import_header_undated">Showing your previous import</string>
+    <string name="bugreport_import_stopped">Import stopped. Nothing from it was saved.</string>
     <!-- PluralsCandidate: compact completion summary; matches bugreport_finding_count style -->
     <string name="bugreport_error_title">Analysis failed</string>
     <string name="bugreport_error_hint">Reason: %1$s</string>
@@ -264,6 +270,7 @@
     </plurals>
     <string name="import_card_unsaved_levels">Not saved, by severity: %1$s.</string>
     <string name="intrusion_log_summary_title">Intrusion log analyzed</string>
+    <string name="intrusion_log_summary_title_previous">Previous import: intrusion log</string>
     <!-- PluralsCandidate: compact multi-count summary; matches bugreport_finding_count style -->
     <string name="intrusion_log_summary_counts" tools:ignore="PluralsCandidate">%1$d DNS events \u00b7 %2$d connections \u00b7 %3$d security events</string>
     <!-- PluralsCandidate: compact multi-count summary; matches bugreport_finding_count style -->
@@ -615,4 +622,24 @@
     <string name="privacy_evidence_gone">This result is no longer stored. Run a new privacy scan.</string>
     <string name="privacy_evidence_unreadable">These details could not be read. Try opening them again.</string>
     <string name="privacy_evidence_loading">Loading…</string>
+    <string name="import_time_left_under_minute">less than a minute left</string>
+    <plurals name="import_time_left_minutes">
+        <item quantity="one">about %d min left</item>
+        <item quantity="other">about %d min left</item>
+    </plurals>
+    <string name="import_time_left_hours">about %1$d h %2$d min left</string>
+    <string name="import_time_left_hours_round">about %1$d h left</string>
+    <string name="import_progress_title">Importing\u2026</string>
+    <string name="import_progress_finishing">Finishing up\u2026</string>
+    <string name="import_progress_stopping">Stopping\u2026</string>
+    <plurals name="import_progress_counts">
+        <item quantity="one">%1$s record \u00b7 %2$s elapsed</item>
+        <item quantity="other">%1$s records \u00b7 %2$s elapsed</item>
+    </plurals>
+    <string name="import_progress_elapsed">%1$s elapsed</string>
+    <string name="import_progress_semantics" tools:ignore="PluralsCandidate">Import progress, %1$d percent</string>
+    <string name="import_progress_cancel">Cancel</string>
+    <string name="import_progress_cancel_confirm">Stop this import? Nothing from it will be saved; your previous import stays.</string>
+    <string name="import_progress_cancel_stop">Stop import</string>
+    <string name="import_progress_cancel_keep">Keep importing</string>
 </resources>
