@@ -270,11 +270,17 @@ class ScanOrchestrator @Inject constructor(
      *   import could not be saved (nothing of it is kept).
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun analyzeBugReport(uri: Uri): BugReportAnalyzer.BugReportAnalysisResult =
+    suspend fun analyzeBugReport(
+        uri: Uri,
+        importControl: ImportProgressTracker? = null,
+    ): BugReportAnalyzer.BugReportAnalysisResult =
         // CPU work (rules, records, session) off the caller's Main; the lock is outside any transaction (A8 D2).
         scanLock.withWriter { withContext(Dispatchers.Default) {
         initRuleEngine()
-        val result = bugReportAnalyzer.analyze(uri)
+        val result = bugReportAnalyzer.analyze(uri, importControl)
+        // #490: the file is read; enrichment, rule evaluation and the append below are the finishing
+        // phase (an intrusion log's rules run per chunk while reading, so it finishes at session.finish()).
+        importControl?.finishing()
         // Capability skips and enrichment failures are recorded on the persisted scan, so the
         // Dashboard partial-scan banner fires.
         val errors = mutableListOf<ScannerFailure>()
@@ -293,6 +299,8 @@ class ScanOrchestrator @Inject constructor(
         val written = try {
             writer.inSession(scan, liveEvents = false, hooks) { session ->
                 appendBugReport(session, result, now)
+                // #490: the commit is never cut; an import cancelled before it throws here and is aborted.
+                importControl?.committing()
                 requireSaved(session.finish())
             }
         } catch (c: CancellationException) {
@@ -366,12 +374,19 @@ class ScanOrchestrator @Inject constructor(
         data class IntrusionLog(val result: IntrusionLogAnalysisResult) : ArtifactAnalysis
     }
 
-    /** #342: single import entry point — sniff the ZIP, route to the right analyzer. */
-    suspend fun analyzeArtifact(uri: Uri): ArtifactAnalysis = when (sniffArtifact(uri)) {
-        ArtifactType.BUG_REPORT -> ArtifactAnalysis.BugReport(analyzeBugReport(uri))
-        ArtifactType.INTRUSION_LOG -> ArtifactAnalysis.IntrusionLog(analyzeIntrusionLog(uri))
-        ArtifactType.UNRECOGNIZED -> throw UnrecognizedArtifactException()
-    }
+    /**
+     * #342: single import entry point — sniff the ZIP, route to the right analyzer. #490:
+     * [importControl] is the import's progress and its cancel gate: it receives the analyzer's
+     * compressed bytes (and, for an intrusion log, one record per line; the sniff is not counted), is
+     * told when finishing starts, and its `committing()` refuses the commit of a cancelled import. Null
+     * (tests, callers outside ImportController) disables both the progress and the commit gate.
+     */
+    suspend fun analyzeArtifact(uri: Uri, importControl: ImportProgressTracker? = null): ArtifactAnalysis =
+        when (sniffArtifact(uri)) {
+            ArtifactType.BUG_REPORT -> ArtifactAnalysis.BugReport(analyzeBugReport(uri, importControl))
+            ArtifactType.INTRUSION_LOG -> ArtifactAnalysis.IntrusionLog(analyzeIntrusionLog(uri, importControl))
+            ArtifactType.UNRECOGNIZED -> throw UnrecognizedArtifactException()
+        }
 
     /**
      * Classifies an imported ZIP (#342 spec §4.1) with [ImportArchive.type] (#418): the bounded stream
@@ -393,7 +408,10 @@ class ScanOrchestrator @Inject constructor(
      * instead of rendering a summary for data that is not in the database.
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun analyzeIntrusionLog(uri: Uri): IntrusionLogAnalysisResult =
+    suspend fun analyzeIntrusionLog(
+        uri: Uri,
+        importControl: ImportProgressTracker? = null,
+    ): IntrusionLogAnalysisResult =
         // CPU work (rules, records, session) off the caller's Main; the lock is outside any transaction (A8 D2).
         scanLock.withWriter { withContext(Dispatchers.Default) {
         initRuleEngine()
@@ -408,8 +426,11 @@ class ScanOrchestrator @Inject constructor(
         val hooks = IntrusionLogHooks(scan, sigmaRuleEngine, sigmaCorrelationEngine)
         try {
             writer.inSession(scan, liveEvents = false, hooks) { session ->
-                val analysis = intrusionLogAnalyzer.analyze(uri, IntrusionLogSessionChunks(session, now))
+                val analysis = intrusionLogAnalyzer.analyze(uri, IntrusionLogSessionChunks(session, now), importControl)
                 hooks.errors.addAll(analysis.scannerErrors)
+                importControl?.finishing()
+                // #490: the commit is never cut; an import cancelled before it throws here and is aborted.
+                importControl?.committing()
                 intrusionLogResult(analysis, requireSaved(session.finish()))
             }
         } catch (c: CancellationException) {

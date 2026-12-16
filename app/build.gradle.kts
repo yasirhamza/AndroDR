@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.gradle.process.ExecOperations
 
 buildscript {
@@ -80,7 +81,7 @@ android {
         // The build number above tells builds of one version apart (About shows both, and
         // reports print "0.9.1 (build N)"). release.yml reads this line to name the GitHub
         // release, and VersionNameShapeTest pins its shape.
-        versionName = "1.0.0"
+        versionName = "1.0.1"
 
         // Release note: use the HEAD commit's subject line — that's what was just
         // built. Earlier revisions used `git log --grep=^feat(` which walked HEAD
@@ -243,6 +244,8 @@ val robolectricAndroidAll by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
+/** Bound on one unit-test task run; see the Test configuration below. */
+val UNIT_TEST_TIMEOUT_SECONDS = 30L * 60L
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 val copyRobolectricDeps by tasks.registering(Copy::class) {
     from(robolectricAndroidAll)
@@ -250,6 +253,14 @@ val copyRobolectricDeps by tasks.registering(Copy::class) {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricDeps)
+    // A hung unit test must fail the build, not hang it: a test that left a running import's 250 ms
+    // progress sampler alive made runTest's final run-until-idle spin, and the gate ran for days (#490).
+    // A full testDebugUnitTest run takes a few minutes; -PunitTestTimeoutSeconds=N overrides the bound.
+    timeout.set(
+        Duration.ofSeconds(
+            providers.gradleProperty("unitTestTimeoutSeconds").orNull?.toLong() ?: UNIT_TEST_TIMEOUT_SECONDS
+        )
+    )
     systemProperty("robolectric.offline", "true")
     // VocabularyGateTest reads these files from the repo; declare them so an edit re-runs the gate
     // instead of Gradle reporting the test task up to date.

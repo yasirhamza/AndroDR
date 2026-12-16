@@ -2,9 +2,12 @@ package com.androdr.scanner
 
 import android.content.Context
 import android.net.Uri
+import android.os.CancellationSignal
+import android.provider.OpenableColumns
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 
@@ -52,5 +55,39 @@ object ImportArchive {
         val central = centralDirectory(context, uri)?.type ?: return streamed
         if (central != streamed) Log.w(TAG, "central directory ($central) and local headers ($streamed) disagree")
         return if (central == streamed) streamed else ArtifactType.UNRECOGNIZED
+    }
+
+    /**
+     * The picked file's size in bytes (#490: the total an import's progress is measured against), or
+     * null when unknown: the provider's [OpenableColumns.SIZE], else its asset descriptor's length. A
+     * missing or negative value is unknown. Each source is guarded on its own, so a provider that
+     * refuses the query (e.g. a SecurityException) still gets the descriptor fallback; a failure is
+     * logged and read as unknown. Runs interruptibly on IO, and a cancelled [signal] tells a cooperating
+     * provider to stop; a caller that must not hang on a provider awaits it with a timeout (#490 F4).
+     */
+    suspend fun fileSize(context: Context, uri: Uri, signal: CancellationSignal? = null): Long? =
+        runInterruptible(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        sizeAttempt("size column") {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null, signal)?.use { c ->
+                val i = c.getColumnIndex(OpenableColumns.SIZE)
+                if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
+            }
+        } ?: sizeAttempt("descriptor length") {
+            resolver.openAssetFileDescriptor(uri, "r", signal)?.use { it.length }
+        }
+    }
+
+    /** One size source: a negative or absent value, or a failure (logged), is null; cancellation propagates. */
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun sizeAttempt(source: String, read: () -> Long?): Long? = try {
+        read()?.takeIf { it >= 0 }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: InterruptedException) {
+        throw e // the lookup timed out: no further source is tried
+    } catch (e: Exception) {
+        Log.w(TAG, "file size unknown from $source: ${e.javaClass.simpleName}")
+        null
     }
 }

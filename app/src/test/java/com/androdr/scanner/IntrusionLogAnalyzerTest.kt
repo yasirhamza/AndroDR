@@ -328,4 +328,41 @@ class IntrusionLogAnalyzerTest {
             assertTrue("chunk $k handed over after $read lines read", read < (k + 1) * 5_000 + 1 + readAhead)
         }
     }
+
+    // #490: progress. Records are counted per line from the parser's onLine hook.
+    @Test
+    fun `analyzeEntries reports one record per line`() {
+        val tracker = ImportProgressTracker(totalBytes = null, clock = { 0L })
+        runBlocking {
+            analyzer().analyzeEntries(
+                sequenceOf(
+                    entry("2026-08-21.txt", day1Dns, day1Net, day2Sec, day1Dns),
+                    entry("2026-08-22.txt", day1Net, day2Sec, day1Dns),
+                    entry("2026-08-23.txt", day2Sec, day1Dns, day1Net),
+                ),
+                uidResolver = { -1 }, capturedAt = capturedAt, chunks = CollectingChunks(),
+                onLine = { tracker.onRecord() },
+            )
+        }
+        assertEquals(10L, tracker.snapshot().records)
+    }
+
+    /** #490: analyze(uri) feeds the tracker compressed file bytes and one record per line. */
+    @Test
+    fun `analyze counts compressed file bytes and one record per line`() {
+        // Highly compressible content: counting inflated bytes would exceed the file size.
+        val lines = List(200) { day1Dns }
+        val zip = IntrusionLogZips.zip("2026-08-22.txt" to lines)
+        val tracker = ImportProgressTracker(totalBytes = zip.size.toLong(), clock = { 0L })
+        runBlocking {
+            IntrusionLogAnalyzer(OrchestratorFixture.serving { ByteArrayInputStream(zip) }, mockk(relaxed = true))
+                .analyze(mockk<Uri>(relaxed = true), CollectingChunks(), tracker)
+        }
+        val p = tracker.snapshot()
+        assertEquals(200L, p.records)
+        assertTrue("bytes read ${p.bytesRead} must be compressed file bytes (file ${zip.size})",
+            p.bytesRead in 1..zip.size.toLong())
+        assertTrue("uncompressed size must exceed the file for this check to mean anything",
+            lines.joinToString("\n").length > zip.size)
+    }
 }

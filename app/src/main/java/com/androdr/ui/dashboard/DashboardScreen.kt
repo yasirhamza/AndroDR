@@ -78,6 +78,7 @@ fun DashboardScreen(
     val latestScan by viewModel.latestScan.collectAsStateWithLifecycle()
     val privacyCard by viewModel.privacyCard.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val scanAllowed by viewModel.scanAllowed.collectAsStateWithLifecycle()
     val isUpdatingIntel by viewModel.isUpdatingIntel.collectAsStateWithLifecycle()
     val scanProgress by viewModel.scanProgress.collectAsStateWithLifecycle()
     val scanDiff by viewModel.scanDiff.collectAsStateWithLifecycle()
@@ -221,10 +222,17 @@ fun DashboardScreen(
             } else {
                 Button(
                     onClick = { viewModel.runScan() },
-                    enabled = true,
+                    enabled = scanAllowed,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.run_scan))
+                }
+                if (!scanAllowed) {
+                    Text(
+                        text = stringResource(R.string.run_scan_busy),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 

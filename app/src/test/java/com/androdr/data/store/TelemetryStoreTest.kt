@@ -92,6 +92,18 @@ class TelemetryStoreTest {
     }
 
     @Test
+    fun `keyed fact key is pinned`() = runBlocking {
+        f.scan(1L)
+        f.persist(1L, "dns_monitor", listOf(dns("a.example", key = "k1")))
+        val keyHex = f.db.openHelper.readableDatabase
+            .query("SELECT hex(factKey) FROM telemetry_record WHERE service = 'dns_monitor'").use { c ->
+                assertTrue(c.moveToFirst())
+                c.getString(0)
+            }
+        assertEquals("391DC95DA9084F03437DD0669EAE798C", keyHex)
+    }
+
+    @Test
     fun `S2 - identical-content dns maps in one batch become two facts`() = runBlocking {
         f.scan(1L)
         val r = f.persist(1L, "dns_monitor", listOf(dns("a.example"), dns("a.example")))
