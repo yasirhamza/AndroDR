@@ -10,6 +10,16 @@
     "reference": "https://d3lab.net/nfcshare-evolves-from-a-banking-phishing-apk-to-a-github-hosted-android-nfc-fraud-campaign/"
   },
   {
+    "apkHash": "0079f40f2b299cfc479f2f1f3a351503d4710fa7e692a28b61660ae5556042e5",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "009027bda168bb10e7c17276ee95b6978a4835c93cdea953601a5b59966bf1e0",
     "familyName": "DragonDoll",
     "category": "SPYWARE",
@@ -200,6 +210,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "0422019cef72c1e65a48b1a4c3f79a56ced405dd0483ca8f139d823548c2b7ba",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "049b626ca9bc4cf552e675dd5bf6215753caa3a3d28fab17b2a8fa9e0c8421c0",
     "familyName": "XCPE",
     "category": "MALWARE",
@@ -380,6 +400,16 @@
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
   },
   {
+    "apkHash": "0803dd53044fb19c33b1e88b7c2b95221c05a5ebc0d5ae9861f0a9a453c781d7",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "085662ba43e22d04d6f69b7b5176c68cedee6507c5d34973c94459f324b44c8d",
     "familyName": "XCPE",
     "category": "MALWARE",
@@ -408,6 +438,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "08e3acedf73c4afb4f892247ba8aa6e509536da21041b7dac27ecb34055100df",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "08edc09f4465cd784360c223275c45a5e95d7dc8a5e796537ea5251848b3d2f1",
@@ -870,6 +910,16 @@
     "reference": "feed:malwarebazaar#BtmobRAT"
   },
   {
+    "apkHash": "136752b4546400eae540bb594173fe1b71938cc607f5ec5e454c510512b7617b",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
     "apkHash": "1376bc2d933e562dac29aa79017ccf63878c9d292d3a3d155fde7c0c7a07e44b",
     "familyName": "ToxicPanda",
     "category": "MALWARE",
@@ -1280,6 +1330,16 @@
     "reference": "feed:malwarebazaar#SpyNote"
   },
   {
+    "apkHash": "19d27e68984140597887aded6c8f28ab3244ef868dee9f9a875693ed9d1c2d64",
+    "familyName": "888 RAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "888 RAT Android remote-access/surveillance trojan APK (ThreatFox payload, confidence 100, first seen 2026-12-08). Uninstall the app and review granted permissions.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#888 RAT"
+  },
+  {
     "apkHash": "19dd5def1b19c18f1fc7db6c4fccdd60631f1dca5490da0cd68e8010ca244a54",
     "familyName": "ToxicPanda",
     "category": "MALWARE",
@@ -1378,6 +1438,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "1b26798b1f24efebb25ee3aada6b2fe839092cf1446590126fc9d7f2aef859a8",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "1b32baeb3ab66c02778e6a1de6b5840e57519cedf49f6448c9158b9c4cd34a0c",
@@ -1930,6 +2000,16 @@
     "reference": "feed:malwarebazaar#MoqHao"
   },
   {
+    "apkHash": "23b6ace910f1dd504d6742a12212f2f2e6de31a538e3d65f63d6d7217b638804",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "23d668f31429fe38195087c3f7d9d68ef32fbb7bfa947be3589c08f0975193f7",
     "familyName": "Arsink",
     "category": "SPYWARE",
@@ -1958,6 +2038,16 @@
     "description": "RedWing Android banking-trojan / device-takeover MaaS APK sample (Zimperium zLabs, 2026-07; new variant of Oblivion). Uninstall immediately.",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#RedWing"
+  },
+  {
+    "apkHash": "2444732cc40f7aa737490710c534fd18ccf1a1e8948a9b7deb0f303379230d58",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "2449948914ebf6d38b8a882bec963dbcc7f375c2a47367bc9be23d118bc71a39",
@@ -2110,6 +2200,16 @@
     "reference": "feed:malwarebazaar#Mirai"
   },
   {
+    "apkHash": "27d4dd70bcb720d0ecf171f1434d37d80035a9413eccd84164d26be155bc7733",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "27df8e09bddd1231723ebcb8199e2b3065264fe89c8ce5fb14a2d94f4040462b",
     "familyName": "AntiDot",
     "category": "MALWARE",
@@ -2118,6 +2218,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "284a3b72d6404b65c386c0fd20726e791757b74bbaa0b8ab0cdcee57569a2483",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "2884108b35eba7b8099087405653c1b23c3839f0d5058c4d61341fc31cfc6040",
@@ -2228,6 +2338,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "2ab68cab5a7bdb38b701bb02e0fed2ab4dc12836d9df50241a549163f4cff771",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "2abcc83f5dc9ab144fe31a0076e6f845835a2d8677db119409f8b9cb954a4262",
@@ -2428,6 +2548,16 @@
     "description": "RecruitRat Android RAT APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#RecruitRat"
+  },
+  {
+    "apkHash": "2f72b18ada113306f202a4bf771197c63f4a1d717b1251c275dff7b05951cd3e",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "2f809cc09cb6581250997b436df2332badd71f48b663bf66d429e4b5a773a668",
@@ -2650,6 +2780,16 @@
     "reference": "feed:prodaft-malware-ioc#AntiDot"
   },
   {
+    "apkHash": "338827a3952584966445b757ad09929a9270746cb853f0978a087f883880a9e1",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "33f0435f9085a08e543a9f1d28c9bb0c68cbaf658e71d1e735d055b010b3011a",
     "familyName": "RedWing",
     "category": "MALWARE",
@@ -2688,6 +2828,16 @@
     "description": "CyberDakait GhostBat Android banking trojan APK (SMS/OTP interception, keylogging; Group-IB). Uninstall it, contact your bank, and turn off any call forwarding (dial ##002#).",
     "source": "threat_research",
     "reference": "https://www.group-ib.com/blog/cyberdakait-seven-android-trojans-indian-banking/"
+  },
+  {
+    "apkHash": "34ce416c6ba5c713f6dd27582a904f253c2f17b214bae05cfccb20ae4ca2f9e0",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "34f1e4299db414f0beb89c12641f8df9fd1f1e00bf4b2aa11f8c9f072c4d4787",
@@ -2798,6 +2948,16 @@
     "description": "ToxicPanda 2.0 dropper APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda"
+  },
+  {
+    "apkHash": "376081baca43d41c57bac3c32f4526b503345060a915781547d0f6702eeab21f",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "3767f0528c634d6b413ea969050f2ba968ac58e08ae3703e44253385def94e6f",
@@ -3090,6 +3250,16 @@
     "reference": "https://d3lab.net/nfcshare-evolves-from-a-banking-phishing-apk-to-a-github-hosted-android-nfc-fraud-campaign"
   },
   {
+    "apkHash": "3cb8711a51331123247476eef768c435d6286a21cd8ac5479a6276349632c82b",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka core APK SHA-256 (ThreatFabric, 2026-11). Uninstall the app; it abuses Accessibility and Wireless debugging (ADB) to grant itself permissions.",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all"
+  },
+  {
     "apkHash": "3cd55bb1e297ed1bcb8301286aff5772514a3aaab111cf0315709115bd8219f4",
     "familyName": "Arsink",
     "category": "SPYWARE",
@@ -3240,6 +3410,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "405e5db480051b5ec14886d8089bf47577a4e0e2be21119eef2eefd8ab4b1f74",
+    "familyName": "TZRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TZRat (Android/Spy.TZRat.A) APK SHA-256 from ESET malware-ioc repository; poses as Google Chrome. Uninstall it, turn off Wireless debugging and remove the paired device 'tz-admin@android'.",
+    "source": "threat_research",
+    "reference": "https://github.com/eset/malware-ioc/blob/master/tzrat/samples.sha256"
+  },
+  {
     "apkHash": "4064f42a30b85220545e4a43672e374ba879b36b3d79c4a5e2324a3ca1f6df8a",
     "familyName": "Oblivion RAT",
     "category": "SPYWARE",
@@ -3288,6 +3468,16 @@
     "description": "XCPE sample SHA-256 (GTIG 2026-11-02)",
     "source": "threat_research",
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
+  },
+  {
+    "apkHash": "4199b93cf93c93bf522dcd68dacb75ed26e0855fff9e6d35a803d3e418c74dc2",
+    "familyName": "888 RAT",
+    "category": "SPYWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "888 RAT Android remote-access/surveillance trojan APK (ThreatFox payload, confidence 100, first seen 2026-12-08). Uninstall the app and review granted permissions.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#888 RAT"
   },
   {
     "apkHash": "419a18553df075bc9c76dc68c47e8bb441354e28da793a6fe33ada48c76e7edb",
@@ -3398,6 +3588,16 @@
     "description": "ESET Android ProSpy/ToSpy sample",
     "source": "threat_research",
     "reference": "https://github.com/eset/malware-ioc/blob/master/prospytospy/samples.sha256"
+  },
+  {
+    "apkHash": "4303380ba579a91c4e96529dea973887dff06547d9ad37d893cdee682dd3edd3",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "431628b5c2ed2ab2ac7008e0f9a2c2625c13fb1a0879069a437bfe718ee4cdfa",
@@ -3710,6 +3910,16 @@
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
   },
   {
+    "apkHash": "49e94f45d76167630284c02d66b188e860780c32af060014d6487aa96ae35044",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
+  },
+  {
     "apkHash": "4a17171155997754ad735b460be67e344c5939d9cff498ce1d95bf554b93fc1b",
     "familyName": "CyberDakait (tenxen)",
     "category": "MALWARE",
@@ -3728,6 +3938,16 @@
     "description": "ToxicPanda 2.0 dropper APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda"
+  },
+  {
+    "apkHash": "4a41cbd3afee7bf08f3538f606f454035f04424a1f6174a26bcc47daf75416f0",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "apkHash": "4ae1cb985240a71f3fefdfd5090d797d4f94c5b442bb8b042c79b16fe7fc2881",
@@ -3800,6 +4020,16 @@
     "reference": "feed:stalkerware-indicators#Spyone"
   },
   {
+    "apkHash": "4bd98941a6fd7e4aab034ada77949c95665b668d013ec23ab48a9adacd81c3de",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "4bdf7226644876c09e6091127260593a4f7af3b78d148b56004eb1be09bdf4b8",
     "familyName": "MoqHao",
     "category": "SPYWARE",
@@ -3870,6 +4100,26 @@
     "reference": "feed:malwarebazaar#Arsink"
   },
   {
+    "apkHash": "4d217b507d560f77600de80313d50677c3049319cfd11501c3a56324226d752f",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
+    "apkHash": "4d572669d6000304a692874c1583021dfdb4f2f113ea487e470f7e4c486e503a",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka downloader APK SHA-256 (ThreatFabric, 2026-11). Uninstall the app; it abuses Accessibility and Wireless debugging (ADB) to grant itself permissions.",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all"
+  },
+  {
     "apkHash": "4d8291287b93be77b57d1d519d0eed2954d242b1394a4a43af7efbd5c95235bb",
     "familyName": "RedWing",
     "category": "MALWARE",
@@ -3898,6 +4148,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "4e1e5af3170e1d47435d6f6352169e885e7401e9fb42f601fda5ffec36c05be5",
+    "familyName": "AetherC2",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "AetherC2 Android RAT/dropper APK (MalwareBazaar, first seen 2026-12-05). Remove the app immediately; if it held accessibility or device-admin access, revoke it first and change passwords from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AetherC2"
   },
   {
     "apkHash": "4e2cbefc6bdbfdb6e885057ce47d460e3d3355a5e97db51b22e9c5a14e14302b",
@@ -3980,6 +4240,16 @@
     "reference": "feed:malwarebazaar#BtmobRAT"
   },
   {
+    "apkHash": "4fc57cbb6911f63cbaac72624078e10fa7f6c940485f3bcb92aad289a1798ab4",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "4fd0ddb15849137df77e8cb86cd951d2d220fd8dd5b8b03c5a7e23e815092fdd",
     "familyName": "XCPE",
     "category": "MALWARE",
@@ -3988,6 +4258,16 @@
     "description": "XCPE sample SHA-256 (GTIG 2026-11-02)",
     "source": "threat_research",
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
+  },
+  {
+    "apkHash": "4fddc17236e97894c1e3f880f9817ba6d6dc00973940e651719e128e18723d3d",
+    "familyName": "BTMOB",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BTMOB Android banking RAT APK (ThreatFox apk.btmob, confidence 100). Remove the app, change banking credentials and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#BTMOB"
   },
   {
     "apkHash": "4fff28eecc0ab6303e4948df77671009dda5b93ed3d1cead527b02d1317426bc",
@@ -4028,6 +4308,16 @@
     "description": "ESET Android ProSpy/ToSpy sample",
     "source": "threat_research",
     "reference": "https://github.com/eset/malware-ioc/blob/master/prospytospy/samples.sha256"
+  },
+  {
+    "apkHash": "5099fe0d3cf3abad4eb5f216d8f46408dcf45a91cbe0477e2d9ded2f388408f9",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "50a435fb16927fafffeae9c08d0c611f5aaa527863148d384e636662a0389b37",
@@ -4240,6 +4530,16 @@
     "reference": "feed:zimperium-ioc#GoldPickaxe"
   },
   {
+    "apkHash": "551a70127fc6d64de19fb1b5833fbfe0c58142dad815936b232b93ca09d1643a",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "55426492f381b775c3fa0c592435bbe47b26febe27c9988d91ef2c026ecd4927",
     "familyName": "FantasyHub",
     "category": "MALWARE",
@@ -4440,6 +4740,16 @@
     "reference": "feed:malwarebazaar#Arsink"
   },
   {
+    "apkHash": "5a7462bc4b5bb98fc1b008f934b3aff3b8f618c99c5d77f382a74f442b2cafa6",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "5ae5df84cdce0100eb957cf235d1f3fd85fa634592e7ca137de12535e9f8ad2a",
     "familyName": "XCPE",
     "category": "MALWARE",
@@ -4448,6 +4758,16 @@
     "description": "XCPE sample SHA-256 (GTIG 2026-11-02)",
     "source": "threat_research",
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
+  },
+  {
+    "apkHash": "5aff69ab509ee373c8806b17d5bf17c1d06b256dc509c2ec23f7f225bd30ee53",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "5b8e04cf2b647df686f9be2fc3186cdcc070dff5ba772fb9848c8cd0f2a5427d",
@@ -4600,6 +4920,16 @@
     "reference": "https://www.group-ib.com/blog/cyberdakait-seven-android-trojans-indian-banking/"
   },
   {
+    "apkHash": "5f34b290546233f5a0b0404ecae85065c14d1f6cf7b64d3e831f2c3abd961921",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "5f94e59c132a7ed0e35b60146d973a728ab9f390c8291f9547cee26c56427738",
     "familyName": "CraxsRAT",
     "category": "MALWARE",
@@ -4730,6 +5060,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "61a97ae0164a7ea9518743a3b93de3bb575f6597230fb7b03308753372f9449d",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "61b0c361848057b8f37790f92a896cfc5b1cec3bdabf453b40fab2baa634b0af",
     "familyName": "RedWing",
     "category": "MALWARE",
@@ -4828,6 +5168,26 @@
     "description": "Konfety Android ad-fraud/evil-twin APK.",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#Konfety"
+  },
+  {
+    "apkHash": "6395097d1684d2e738b7356c7c8f444faccf2252643dc1037525c13897c49a3c",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
+  },
+  {
+    "apkHash": "63adb18eedc45d7b86b27d8c6528f434694067f95c9e147908b32f86a5f5b1b8",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "63e860567eabfd5b79f5bcc2c1b94cb8f9f4da51ee8567f2acdc1d6247e7057f",
@@ -5270,6 +5630,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "6e7c435eb3a492dc11fce7660b8c833a5cb27f3d7f394ee39e1c2bd5194011d9",
+    "familyName": "TZRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TZRat (Android/Spy.TZRat.A) APK SHA-256 from ESET malware-ioc repository; poses as Google Chrome. Uninstall it, turn off Wireless debugging and remove the paired device 'tz-admin@android'.",
+    "source": "threat_research",
+    "reference": "https://github.com/eset/malware-ioc/blob/master/tzrat/samples.sha256"
+  },
+  {
     "apkHash": "6e8d125b0ea8100e145999f765c115ce599a10daf175666ce9518cea2cea81a7",
     "familyName": "ClayRat",
     "category": "SPYWARE",
@@ -5350,6 +5720,16 @@
     "reference": "feed:threatfox#Triada"
   },
   {
+    "apkHash": "71c4785260ff6b5a4015dae0eb8d9a893a1d8969b2ad96c3474a00bc66819be9",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "71c835e98c68aa1333c30a55e39a647da121d6e52b0b4bcc0b7d66a2fe0550d8",
     "familyName": "AntiDot",
     "category": "MALWARE",
@@ -5378,6 +5758,16 @@
     "description": "RedWing Android banking-trojan / device-takeover MaaS APK sample (Zimperium zLabs, 2026-07; new variant of Oblivion). Uninstall immediately.",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#RedWing"
+  },
+  {
+    "apkHash": "71f51de9416c10af28c9d16caa0d4005402c8a44590949bd0bd2128521c84b6e",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "72210376fc91e4f0782b015fe1306a509fafab15d59279546f3eece9bac6dfe9",
@@ -5460,6 +5850,16 @@
     "reference": "feed:threatfox#Triada"
   },
   {
+    "apkHash": "72e823720de7729df6012279c218efa63e2284c0a6782508dd778cd8f598cf06",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "72f18d019123393ae610dd73b25e5f30a4945430f6f835700d6bdee19f566a30",
     "familyName": "SpyNote",
     "category": "SPYWARE",
@@ -5478,6 +5878,16 @@
     "description": "RedWing Android banking-trojan / device-takeover MaaS APK sample (Zimperium zLabs, 2026-07; new variant of Oblivion). Uninstall immediately.",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#RedWing"
+  },
+  {
+    "apkHash": "749a7ad0e6135b08ec594a1b909563e850b443bf6a20c3f890b6296bbb77b7ca",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "apkHash": "749bbcbc3e5d2d524344d52b6471dfa7b8d3ecdeb0b11ab82c843d497a056c8f",
@@ -5578,6 +5988,16 @@
     "description": "SaferRat Android RAT APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#SaferRat"
+  },
+  {
+    "apkHash": "767006622fd36a4ebbcf3416e9e779a9e4f91581c60411b1bd4cbf753d838dd2",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
   },
   {
     "apkHash": "76b4bf6f55aaab35428260a830ac9a2c437a09aefd521c5b51618db47beca3b2",
@@ -5720,6 +6140,16 @@
     "reference": "feed:malwarebazaar#AntiDot"
   },
   {
+    "apkHash": "799636d72b0b0d09b41c971754d248b55045a4cdd14bf903737e95d1a959b52f",
+    "familyName": "AetherC2",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "AetherC2 Android RAT/dropper APK (MalwareBazaar, first seen 2026-12-05). Remove the app immediately; if it held accessibility or device-admin access, revoke it first and change passwords from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AetherC2"
+  },
+  {
     "apkHash": "79e5be731264772458094ecc3a5f0b43f87a52f0bea15f1ecf42ab90b8a9edb5",
     "familyName": "BtmobRAT",
     "category": "MALWARE",
@@ -5788,6 +6218,16 @@
     "description": "Manic implant sibling APK (SHA-256)",
     "source": "threat_research",
     "reference": "https://www.threatfabric.com/blogs/manic-blend-between-banking-malware-and-spyware"
+  },
+  {
+    "apkHash": "7c46bf981b952099e3e81291b8949eb40f794336b6dfeb6157b9a57929b002ed",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "7c8d8eaa543c4e9bb54e8f7da36a1ccf343042dc61ed9b60d586cf21e6b8f891",
@@ -5878,6 +6318,16 @@
     "description": "XCPE sample SHA-256 (GTIG 2026-11-02)",
     "source": "threat_research",
     "reference": "https://cloud.google.com/blog/topics/threat-intelligence/shutting-the-door-on-the-xcpe-botnet"
+  },
+  {
+    "apkHash": "7f30a6421ee8a75d87add37e53583b101a332d234ac03c58281fa4adb8e8faf9",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "7f44fc2c0d2dd7f41d6440f26c680f05eb50f20c86c178064141f30e5ba65435",
@@ -5990,6 +6440,16 @@
     "reference": "feed:malwarebazaar#Arsink"
   },
   {
+    "apkHash": "816b10d7a92f614960eb5d2a9ffd78c9a2343a4b5af6fc44b4e59fb585cc13c1",
+    "familyName": "Ajina",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "Ajina Android banking trojan / SMS stealer APK (MalwareBazaar, first seen 2026-12-06). Remove the app, change banking passwords and SMS-based 2FA from a clean device, and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#Ajina"
+  },
+  {
     "apkHash": "82156990c18aa0b85970b9fa3c11e16545c4fc435ecebb92ed80c325dc83e953",
     "familyName": "ToxicPanda",
     "category": "MALWARE",
@@ -6058,6 +6518,16 @@
     "description": "",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#SpyNote"
+  },
+  {
+    "apkHash": "8292c7ee91ac5233901895aa95e1bf3d2c28d71704194b6a66fdd0ef6a28fc59",
+    "familyName": "CoralCobra",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "CoralCobra Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#CoralCobra"
   },
   {
     "apkHash": "82f4b5256c715853022274c5e67eabd214692ab7b8cc3672b9f90dbce65615e2",
@@ -6328,6 +6798,16 @@
     "description": "",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ClayRat"
+  },
+  {
+    "apkHash": "87547dd64276010cb82dd08ec096b02c95a58d48c404117e878912bda269b40b",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "87def7f445734b4b9b57b97cd4af8d22b2684dd4dd3e7ae8d07a120efa3b1814",
@@ -6640,6 +7120,26 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "8f7d1aa678f0cc3d034741551f8646d55d1ff8b1cb3354a481ec8fd729f58760",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
+    "apkHash": "8fc0d755b0076b580067d11468195ae4666da23998a6f0e4e6f529dcea507e28",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "8fe016283e34bebc275b45ed272b8e288586bf8fac21f2bf96e7ce2475b166a6",
     "familyName": "RedWing",
     "category": "MALWARE",
@@ -6708,6 +7208,16 @@
     "description": "Arsink Android spyware APK (MalwareBazaar, 2026-07-03 sweep)",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#Arsink"
+  },
+  {
+    "apkHash": "906b60c391e3c6eb1339c229d9b363c7328b358e82ab0e9d52bc09fafccd0724",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "90e105bb10cabaef70e62680aae061ab731de649ff0503f42d52c78640a51215",
@@ -7040,6 +7550,16 @@
     "reference": "feed:threatfox#Triada"
   },
   {
+    "apkHash": "99800101105de2f9620f7370df1c58556bef707f0a24bcb2aa08290daef4a62f",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "99874d087e3f72a9d78439118361f438f7a156af318c788183d338cc315d7fa8",
     "familyName": "XCPE",
     "category": "MALWARE",
@@ -7320,6 +7840,16 @@
     "reference": "feed:amnesty-investigations#FinSpy"
   },
   {
+    "apkHash": "9f4ba1779040997801324fcee30307dedb2975aa20aaca599430520d5ddc2965",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "9f4f6b2967f8fa1bfb0bee0b29443c7469a7ceef7d913f270b9a00f71b700f96",
     "familyName": "AntiDot",
     "category": "MALWARE",
@@ -7348,6 +7878,16 @@
     "description": "AntiDot Android malware APK (PRODAFT malware-ioc, 2026-07-03 sweep)",
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot"
+  },
+  {
+    "apkHash": "9fd75097d8dd66f0a421d2e7130c8474e31ae811aa5bdaff03eebcde277f0a15",
+    "familyName": "AetherC2",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "AetherC2 Android RAT/dropper APK (MalwareBazaar, first seen 2026-12-05). Remove the app immediately; if it held accessibility or device-admin access, revoke it first and change passwords from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AetherC2"
   },
   {
     "apkHash": "9fed0201321ea4925bdf029b60fb937482da6e15b9d60712f58563eeb56e4031",
@@ -7420,6 +7960,16 @@
     "reference": "feed:prodaft-malware-ioc#AntiDot"
   },
   {
+    "apkHash": "a2ca87cf4506cb624e66e3c89574b41ce7e59c4ee103e46c6006fa148fc4da1b",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "a3255a2e7e1b8f52e2f1def0cb9cf848b14a67cfc833bb7e7cf83b75cba43962",
     "familyName": "Astrinox",
     "category": "MALWARE",
@@ -7468,6 +8018,16 @@
     "description": "Mirax Bot Android banking MaaS APK (MalwareBazaar signature: Mirax)",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#Mirax"
+  },
+  {
+    "apkHash": "a3f34d065042eafca5d65d33067690ef9778703839afac0d6051d2015764ad18",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "a4126a8863d4ff43f4178119336fa25c0c092d56c46c633dc73e7fc00b4d0a07",
@@ -7520,6 +8080,16 @@
     "reference": "feed:malwarebazaar#Arsink"
   },
   {
+    "apkHash": "a5827e34fef0301cf0b5b3486ca9e9ff53cb6e0e61a4e003a0e3205f564c1526",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
+  },
+  {
     "apkHash": "a5839c587d77a4be3daf4003048adc02a5c65fc52d99bbc349981578f821baa4",
     "familyName": "SpyNote",
     "category": "SPYWARE",
@@ -7558,6 +8128,16 @@
     "description": "Rokarolla Android malware APK (Zimperium zLabs, 2026-07-03 sweep)",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#Rokarolla"
+  },
+  {
+    "apkHash": "a6085e59a590cad9f29ee7fe63aa3c1f6a86a0907a5cd1c471ace7deb3dd1607",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "a6a6667d99d6d8dced329ce6e77c172a3b6c20cc67b18938b82fa0c1401c47d5",
@@ -7820,6 +8400,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "af09da8f3b498445172a772ccf7c772a6c4e1f7d2cea2aaa9b3305b4af9ee1f3",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "af2decf5c5cbff0c0460ab09ad3cff497c765e3cf61e6c45f4e3b5c6a103312c",
     "familyName": "RemControl",
     "category": "MALWARE",
@@ -8000,6 +8590,16 @@
     "reference": "https://www.group-ib.com/blog/cyberdakait-seven-android-trojans-indian-banking/"
   },
   {
+    "apkHash": "b2cd41cbc894edbec76463b46210552b741c69f24eede49e802f05edc28e9824",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
+  },
+  {
     "apkHash": "b2e55884c819c210eaf46aeb7970a1ec623944b5d1a8c2178904f998b9682ac0",
     "familyName": "XCPE",
     "category": "MALWARE",
@@ -8138,6 +8738,16 @@
     "description": "ToxicPanda 2.0 dropper APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda"
+  },
+  {
+    "apkHash": "b5c1612bb553597105ad39c2bdb8f29daf94563c54889731cd0b6ee2aff05a13",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "apkHash": "b5eb3e4be0142b1c174f2157268a807605e318d42359ee02ecdb6ad5ab2178af",
@@ -8980,6 +9590,16 @@
     "reference": "feed:zimperium-ioc#Rokarolla"
   },
   {
+    "apkHash": "c7e2992683068bb7a009a171ce153230d0765aa67f80b1b5131ea393dd331a97",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "c7fa36defaa3be8ffc4c2a9341fe66a22435a6d6f0f664a9fdfd1d8c217d0525",
     "familyName": "FantasyHub",
     "category": "MALWARE",
@@ -9018,6 +9638,16 @@
     "description": "Triada Android modular backdoor / banking trojan APK sample (ThreatFox tag=Android, apk.triada). Uninstall immediately.",
     "source": "threatfox",
     "reference": "feed:threatfox#Triada"
+  },
+  {
+    "apkHash": "c97d122e03baf3af3e0f08bb824a09f548fff7632c2cf57e8a4045a5384b35f2",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "c9ead89d1bcb09923e1057bb4617726867154d36932ed1c2f82c2466bf11934c",
@@ -9308,6 +9938,16 @@
     "description": "ToxicPanda 2.0 dropper APK (SHA-256, Zimperium zLabs 2026-08)",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda"
+  },
+  {
+    "apkHash": "d0dd92b217a827c00935475de878c38419f0e90fee51da336d5ad7ee5a5a4811",
+    "familyName": "CoralCobra",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "CoralCobra Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#CoralCobra"
   },
   {
     "apkHash": "d0f5cb47b0118715c399122e523c739628ba70cda0f8a316e6fc1988d5350263",
@@ -9650,6 +10290,16 @@
     "reference": "feed:malwarebazaar#SaferRat"
   },
   {
+    "apkHash": "d8db8ea7152d8ec7411dec03afa2a98228803afe92bbf85b9d9a9328f596b762",
+    "familyName": "ShadowSVM1",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "ShadowSVM1 Android banking trojan/dropper APK (BadPack-packed; MalwareBazaar, first seen 2026-12-06). Remove the app, revoke any accessibility access, and contact your bank from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#ShadowSVM1"
+  },
+  {
     "apkHash": "d92afc008e4e36487ac91bdeba83c2d3d2566debb94584197c666cd8ca051cb3",
     "familyName": "Triada",
     "category": "MALWARE",
@@ -9768,6 +10418,16 @@
     "description": "PromptSpy dropper APK",
     "source": "threat_research",
     "reference": "https://github.com/eset/malware-ioc/blob/master/promptspy/samples.sha256"
+  },
+  {
+    "apkHash": "db9a8545823708bb75d9c26de670b7992bdc1665b738cf718cf8e8ea93be2b70",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
   },
   {
     "apkHash": "dba2739f784527be4196966700c263f6ac878d93112dedbb214c53719a484930",
@@ -9950,6 +10610,16 @@
     "reference": "feed:malwarebazaar#SpyNote"
   },
   {
+    "apkHash": "df42eaeee45948203ce98de827d05374645f220adc63e1c9854d3fe2b603d6c7",
+    "familyName": "Ajina",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "Ajina Android banking trojan / SMS stealer APK (MalwareBazaar, first seen 2026-12-06). Remove the app, change banking passwords and SMS-based 2FA from a clean device, and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#Ajina"
+  },
+  {
     "apkHash": "dfa02773f97f552deb7ff04f5c598a81be4d236fe33adca2a47551485a3aeb2a",
     "familyName": "CyberDakait (cyb3rx)",
     "category": "MALWARE",
@@ -10050,6 +10720,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "e11d45a034c55c30cc48b6f4cd3e5aa86a24b76adbcf3fb29d50212e28c34312",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
+  },
+  {
     "apkHash": "e134cffcbe1fa8a861fd1f9a506f10ca5ff56cd5082360ef13d204676792e8bc",
     "familyName": "Rokarolla",
     "category": "MALWARE",
@@ -10148,6 +10828,16 @@
     "description": "Triada Android modular backdoor / banking trojan APK sample (ThreatFox tag=Android, apk.triada). Uninstall immediately.",
     "source": "threatfox",
     "reference": "feed:threatfox#Triada"
+  },
+  {
+    "apkHash": "e33e0e623528c21c0e8271495b03c3e730943765167e3a8e261c489e99086897",
+    "familyName": "AetherC2",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "AetherC2 Android RAT/dropper APK (MalwareBazaar, first seen 2026-12-05). Remove the app immediately; if it held accessibility or device-admin access, revoke it first and change passwords from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AetherC2"
   },
   {
     "apkHash": "e3871303098c9cdb77f55e3d536464bcec3e8284baaffb61b28d615dc3fe395e",
@@ -10550,6 +11240,16 @@
     "reference": "feed:zimperium-ioc#Rokarolla"
   },
   {
+    "apkHash": "ed0d34c0d8a5d0296580c9c4e18644b12d91c7739ea57a1408eb3cd944bbda83",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
+  },
+  {
     "apkHash": "ed530456e57f01e4e263a0d91bbc398afedbc34059d9ad9f1014c21b05f0dbd2",
     "familyName": "RedWing",
     "category": "MALWARE",
@@ -10568,6 +11268,16 @@
     "description": "RedWing Android banking-trojan / device-takeover MaaS APK sample (Zimperium zLabs, 2026-07; new variant of Oblivion). Uninstall immediately.",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#RedWing"
+  },
+  {
+    "apkHash": "ed7f47c7a81a8f8e6be0607c981f2a2bf40a5c1c559f3a618cc16908bdea91c5",
+    "familyName": "BTMOB",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BTMOB Android banking RAT APK (ThreatFox apk.btmob, confidence 100). Remove the app, change banking credentials and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#BTMOB"
   },
   {
     "apkHash": "eda53d81661e2dcad1a4cc200dece0c4d8b2732b23c9e109317a06e4a752141c",
@@ -10620,6 +11330,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "ee296c1eb7121b35bd08e8b3285b5d367650a637692f616e90cc1396bb45698e",
+    "familyName": "BankBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BankBot Android banking trojan APK (MalwareBazaar signature BankBot, tags hqwar/longkong). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#BankBot"
+  },
+  {
     "apkHash": "ef3058513d8602821716b37128f30174022695e032dd459a6c892d268a46abfb",
     "familyName": "Triada",
     "category": "MALWARE",
@@ -10660,6 +11380,16 @@
     "reference": "feed:zimperium-ioc#ToxicPanda"
   },
   {
+    "apkHash": "f046b50166c8229b49839eeebcc7fd14bf3f198e4ec1bfde8a5b271e1407dec5",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka dropper APK SHA-256 (ThreatFabric, 2026-11). Uninstall the app; it abuses Accessibility and Wireless debugging (ADB) to grant itself permissions.",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all"
+  },
+  {
     "apkHash": "f05f860bb28d00a0570931671795351a721cba87d69e54f69c8b60bbb76ace50",
     "familyName": "AntiDot",
     "category": "MALWARE",
@@ -10698,6 +11428,16 @@
     "description": "Rokarolla Android malware APK (Zimperium zLabs, 2026-07-03 sweep)",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#Rokarolla"
+  },
+  {
+    "apkHash": "f1110340ebd515e0b2d8f2e6ca3412e254d7af25c72a9edceaa6ee01cd8fc279",
+    "familyName": "AetherC2",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "AetherC2 Android RAT/dropper APK (MalwareBazaar, first seen 2026-12-05). Remove the app immediately; if it held accessibility or device-admin access, revoke it first and change passwords from a clean device.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AetherC2"
   },
   {
     "apkHash": "f159c568d16795ce14558a13454b66686948c0c6e760330ce2c22cfd7b970c13",
@@ -10848,6 +11588,16 @@
     "description": "ToxicPanda 2.0 payload APK",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda"
+  },
+  {
+    "apkHash": "f55c4621bf09b497b71beb55da8fa16ed1a7c8b5f60b2274f9289f4de4166ffe",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "apkHash": "f57c56652e8b60525acb5308ffbc43084fcd2163fb80dc7fa1272c33d32ada2d",
@@ -11010,6 +11760,16 @@
     "reference": "https://www.group-ib.com/blog/remcontrol-android-banking-trojan/"
   },
   {
+    "apkHash": "fa49c318c1a30b3337b91b5a93fc41362a58eb08ced9f9d7fc7ac8597f569eed",
+    "familyName": "BTMOB",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "BTMOB Android banking RAT APK (ThreatFox apk.btmob, confidence 100). Remove the app, change banking credentials and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#BTMOB"
+  },
+  {
     "apkHash": "fa66027336615104bbac6b697456c26807573ce9b7be9a191cda6efe7d46644d",
     "familyName": "ToxicPanda",
     "category": "MALWARE",
@@ -11100,6 +11860,16 @@
     "reference": "feed:malwarebazaar#Arsink"
   },
   {
+    "apkHash": "fc1de96e807a64a34eda182e9d8273b65bf4315ca4a727281e280e111e42e0dd",
+    "familyName": "AndroidBanker",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Android banking trojan APK (MalwareBazaar signature AndroidBanker). Remove the app, change banking credentials and contact your bank.",
+    "source": "malwarebazaar",
+    "reference": "feed:malwarebazaar#AndroidBanker"
+  },
+  {
     "apkHash": "fca210ed8b28a9544d0db5a8387fe75c26091003041220a9d28cb445e8169aad",
     "familyName": "GhostBat",
     "category": "MALWARE",
@@ -11148,6 +11918,16 @@
     "description": "",
     "source": "malwarebazaar",
     "reference": "feed:malwarebazaar#Arsink"
+  },
+  {
+    "apkHash": "fd813ab6570c596784b460e8d4006041b0480df29aef6b331c75d47f73d6b4d2",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle builder) APK SHA-256 (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal"
   },
   {
     "apkHash": "fda3c8fdf7849814e270bbbc00adfa1e15ba8977f5b2508df5febf5dbd3075b2",

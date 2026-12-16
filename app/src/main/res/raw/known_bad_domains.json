@@ -22,6 +22,61 @@
     "blockByDefault": false
   },
   {
+    "domain": "123fdghhoo1.top",
+    "familyName": "SharkBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SharkBot Android banking trojan DGA C2 domain (ThreatFox, tagged DGA/unregistered, confidence 50, first seen 2026-12-03..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#SharkBot",
+    "blockByDefault": false
+  },
+  {
+    "domain": "1323fdghhoo1.top",
+    "familyName": "SharkBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SharkBot Android banking trojan DGA C2 domain (ThreatFox, tagged DGA/unregistered, confidence 50, first seen 2026-12-03..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#SharkBot",
+    "blockByDefault": false
+  },
+  {
+    "domain": "1324fdghhoo1.top",
+    "familyName": "SharkBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SharkBot Android banking trojan DGA C2 domain (ThreatFox, tagged DGA/unregistered, confidence 50, first seen 2026-12-03..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#SharkBot",
+    "blockByDefault": false
+  },
+  {
+    "domain": "1327fdghhoo1.top",
+    "familyName": "SharkBot",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "SharkBot Android banking trojan DGA C2 domain (ThreatFox, tagged DGA/unregistered, confidence 50, first seen 2026-12-03..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#SharkBot",
+    "blockByDefault": false
+  },
+  {
+    "domain": "13d.pw",
+    "familyName": "TZRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
+    "source": "threat_research",
+    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
+    "blockByDefault": false
+  },
+  {
     "domain": "1ztop.work",
     "familyName": "BADBOX 2.0",
     "category": "MALWARE",
@@ -41,6 +96,17 @@
     "description": "Midnight Mimosa proxyware control host - residential-proxy enrollment (Bitdefender)",
     "source": "threat_research",
     "reference": "https://www.bitdefender.com/en-us/blog/labs/midnight-mimosa-malware",
+    "blockByDefault": false
+  },
+  {
+    "domain": "4ad.pw",
+    "familyName": "TZRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
+    "source": "threat_research",
+    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
     "blockByDefault": false
   },
   {
@@ -165,6 +231,17 @@
     "blockByDefault": false
   },
   {
+    "domain": "a2d.pw",
+    "familyName": "TZRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TZRat (Tianze Remote Control) admin-panel domain found by ESET via Censys (ESET, 2026-12-01); operator-controlled infrastructure, not observed as the C2 of analysed samples.",
+    "source": "threat_research",
+    "reference": "https://www.eset.com/blog/en/research/silent-takeover-new-android-malware-secretly-streams-screens/",
+    "blockByDefault": false
+  },
+  {
     "domain": "aa86a52a98162b7d.com",
     "familyName": "Midnight Mimosa",
     "category": "MALWARE",
@@ -239,6 +316,17 @@
     "description": "zhima residential-proxy admin panel domain (MoYu Group); resolved to 128.14.210.58, which Nokia Deepfield passive DNS ties to BADBOX/MoYu C2. Panel infrastructure rather than a device beacon endpoint \u2014 MEDIUM severity.",
     "source": "threat_research",
     "reference": "https://securelist.com/android-head-unit-malware/121106/",
+    "blockByDefault": false
+  },
+  {
+    "domain": "admins.xiongmaodaxia.top",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
     "blockByDefault": false
   },
   {
@@ -350,6 +438,17 @@
     "source": "threat_research",
     "reference": "https://www.welivesecurity.com/en/eset-research/new-spyware-campaigns-target-privacy-conscious-android-users-uae/",
     "blockByDefault": true
+  },
+  {
+    "domain": "alidown3.com",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
+    "blockByDefault": false
   },
   {
     "domain": "allan.claybaster.top",
@@ -858,6 +957,17 @@
     "blockByDefault": true
   },
   {
+    "domain": "beta666888.cc",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
+    "blockByDefault": false
+  },
+  {
     "domain": "bh-alert.com",
     "familyName": "Octagon",
     "category": "MALWARE",
@@ -979,6 +1089,17 @@
     "blockByDefault": true
   },
   {
+    "domain": "brokerok.org",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka bot C2 / data-channel / panel WebSocket infrastructure (ThreatFabric, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all",
+    "blockByDefault": false
+  },
+  {
     "domain": "browserupdate.download",
     "familyName": "FinSpy",
     "category": "NATION_STATE_SPYWARE",
@@ -1053,6 +1174,50 @@
     "description": "TAG-182 Pis2ray infrastructure subdomain (MarkiRAT campaign)",
     "source": "threat_research",
     "reference": "https://www.recordedfuture.com/research/nexus-tag182-disseminates-markirat",
+    "blockByDefault": false
+  },
+  {
+    "domain": "c2api.brokerok.org",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka bot C2 / data-channel / panel WebSocket infrastructure (ThreatFabric, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all",
+    "blockByDefault": false
+  },
+  {
+    "domain": "c2data.brokerok.org",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka bot C2 / data-channel / panel WebSocket infrastructure (ThreatFabric, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all",
+    "blockByDefault": false
+  },
+  {
+    "domain": "c2proxy.brokerok.org",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka bot C2 / data-channel / panel WebSocket infrastructure (ThreatFabric, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all",
+    "blockByDefault": false
+  },
+  {
+    "domain": "c2ws.brokerok.org",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka bot C2 / data-channel / panel WebSocket infrastructure (ThreatFabric, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all",
     "blockByDefault": false
   },
   {
@@ -1705,6 +1870,28 @@
     "blockByDefault": false
   },
   {
+    "domain": "ctrl.a4e77140e7.info",
+    "familyName": "TgToxic",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TgToxic Android banking trojan C2 domain (ThreatFox, tagged unregistered/PrivaraUnmask, confidence 50-75, first seen 2026-12-02..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#TgToxic",
+    "blockByDefault": false
+  },
+  {
+    "domain": "ctrl.a4e77140e7.republican",
+    "familyName": "TgToxic",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "TgToxic Android banking trojan C2 domain (ThreatFox, tagged unregistered/PrivaraUnmask, confidence 50-75, first seen 2026-12-02..04). Remediation: uninstall unknown sideloaded apps, revoke accessibility access, and contact your bank.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#TgToxic",
+    "blockByDefault": false
+  },
+  {
     "domain": "current.browserupdate.download",
     "familyName": "FinSpy",
     "category": "NATION_STATE_SPYWARE",
@@ -1890,6 +2077,17 @@
     "source": "threat_research",
     "reference": "https://raw.githubusercontent.com/eset/malware-ioc/master/ngate/README.adoc",
     "blockByDefault": true
+  },
+  {
+    "domain": "dfa.tg56789.com",
+    "familyName": "GreedyRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
+    "source": "threat_research",
+    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
+    "blockByDefault": false
   },
   {
     "domain": "dfffhekfv.cc",
@@ -2088,6 +2286,17 @@
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ClayRat",
     "blockByDefault": true
+  },
+  {
+    "domain": "esou.bond",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
+    "blockByDefault": false
   },
   {
     "domain": "evgen.claybaster.top",
@@ -2516,6 +2725,17 @@
     "description": "C2 domain of the improved Droid-Watcher variant spyware used against Uzbekistan human rights defenders (Amnesty Tech, 2020-03-12). 2020-era infrastructure \u2014 may have been re-registered since. Remediation: if contacted, treat the device as potentially compromised and seek expert forensic assistance.",
     "source": "amnesty-investigations",
     "reference": "feed:amnesty-investigations#2020-03-12_uzbekistan",
+    "blockByDefault": false
+  },
+  {
+    "domain": "gargona.cash",
+    "familyName": "Bazuka",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Bazuka direct C2 server (170.168.61.117), live at research time (ThreatFabric, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.threatfabric.com/blogs/bazuka-the-fraud-framework-that-can-do-it-all",
     "blockByDefault": false
   },
   {
@@ -3729,6 +3949,17 @@
     "blockByDefault": true
   },
   {
+    "domain": "mc.333.autos",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
+    "blockByDefault": false
+  },
+  {
     "domain": "mcm5566.bookabcgames.com",
     "familyName": "MoYu tigertv",
     "category": "MALWARE",
@@ -4233,6 +4464,17 @@
     "source": "threat_research",
     "reference": "https://security.lookout.com/threat-intelligence/article/lookout-discovers-iranian-dchsy-surveillanceware",
     "blockByDefault": true
+  },
+  {
+    "domain": "nas-lh.com",
+    "familyName": "GreedyRat",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "GreedyRat (daemon12138) proxyjacking / cloud-phone botnet infrastructure on compromised Android TV boxes: C2, OTA, payload or reporting host (XLab, 2026-11). A hit means the box is likely compromised; reflash firmware from a trusted source or retire the device.",
+    "source": "threat_research",
+    "reference": "https://blog.xlab.qianxin.com/greedyrat-turns-android-tv-boxes-into-a-money-printing-cloud-phone-farm-proxyjacking-empire/",
+    "blockByDefault": false
   },
   {
     "domain": "navnow.xyz",
@@ -5258,6 +5500,17 @@
     "blockByDefault": false
   },
   {
+    "domain": "reklamruyasibursa.com.tr",
+    "familyName": "Alien",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Alien (AlienBot) Android banking trojan C2 domain (ThreatFox, first seen 2026-12-08, tags PrivaraUnmask/unregistered). Uninstall the app that contacted this domain and change banking credentials from a clean device.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#Alien",
+    "blockByDefault": false
+  },
+  {
     "domain": "remoredo.com",
     "familyName": "Vo1d",
     "category": "MALWARE",
@@ -5343,6 +5596,17 @@
     "description": "BADBOX 2.0 botnet C2 (HUMAN Satori appendix; single source).",
     "source": "threat_research",
     "reference": "https://www.humansecurity.com/learn/blog/satori-threat-intelligence-disruption-badbox-2-0/",
+    "blockByDefault": false
+  },
+  {
+    "domain": "s95.cn",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
     "blockByDefault": false
   },
   {
@@ -5618,6 +5882,17 @@
     "description": "Mzmess 'popa' proxy plugin C2 (Xlab; single source).",
     "source": "threat_research",
     "reference": "https://blog.xlab.qianxin.com/long-live-the-vo1d_botnet/",
+    "blockByDefault": false
+  },
+  {
+    "domain": "smoothcbots.xyz",
+    "familyName": "Oscorp",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Oscorp (UBEL) Android banking trojan C2 domain (ThreatFox, first seen 2026-12-08, confidence 50, tag unregistered). Uninstall the app that contacted this domain and change banking credentials from a clean device.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#Oscorp",
     "blockByDefault": false
   },
   {
@@ -6424,6 +6699,17 @@
     "blockByDefault": true
   },
   {
+    "domain": "ts5025.cc",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
+    "blockByDefault": false
+  },
+  {
     "domain": "tt.spystealth.com",
     "familyName": "SpyStealth",
     "category": "STALKERWARE",
@@ -6908,6 +7194,17 @@
     "blockByDefault": true
   },
   {
+    "domain": "www.firmwaresystemupdate.com",
+    "familyName": "FurBall",
+    "category": "NATION_STATE_SPYWARE",
+    "campaign": "",
+    "severity": "CRITICAL",
+    "description": "FurBall Android surveillanceware (APT-C-50 / Domestic Kitten) C2 / payload host (ThreatFox, first seen 2026-12-09; payload URLs /mmh and /oth on this host). Remove the app that contacted this domain and treat the device as compromised.",
+    "source": "threatfox",
+    "reference": "feed:threatfox#FurBall",
+    "blockByDefault": false
+  },
+  {
     "domain": "www.icppuser.online",
     "familyName": "CyberDakait",
     "category": "MALWARE",
@@ -7037,6 +7334,17 @@
     "description": "Attacker-controlled S3 bucket hosting ToxicPanda 2.0 droppers (exact hostname only \u2014 do NOT block parent amazonaws.com, legit platform)",
     "source": "zimperium-ioc",
     "reference": "feed:zimperium-ioc#ToxicPanda",
+    "blockByDefault": false
+  },
+  {
+    "domain": "xfxf.liconsinc.top",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
     "blockByDefault": false
   },
   {
@@ -7390,6 +7698,17 @@
     "source": "prodaft-malware-ioc",
     "reference": "feed:prodaft-malware-ioc#AntiDot",
     "blockByDefault": true
+  },
+  {
+    "domain": "zj410wtg7.apkdown1.lol",
+    "familyName": "Godfather Tech",
+    "category": "MALWARE",
+    "campaign": "",
+    "severity": "HIGH",
+    "description": "Godfather Tech (Flying Eagle) C2, panel or payload-distribution domain from CloudSEK's network indicator table (CloudSEK, 2026-11).",
+    "source": "threat_research",
+    "reference": "https://www.cloudsek.com/blog/182-banks-38-crypto-platforms-one-toolkit-the-godfather-tech-android-fraud-arsenal",
+    "blockByDefault": false
   },
   {
     "domain": "ztword.com",
