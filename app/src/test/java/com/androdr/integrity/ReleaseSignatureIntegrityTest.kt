@@ -64,6 +64,8 @@ class ReleaseSignatureIntegrityTest {
     private val fixtureSig get() = File(fixtureDir, "yubikey-release.json.sig").readText()
     private val fixtureKeyBlob get() = File(fixtureDir, "yubikey-primary.pub").readText().trim().split(' ')[1]
     private val fixtureBackupKeyBlob get() = File(fixtureDir, "yubikey-backup.pub").readText().trim().split(' ')[1]
+    private val fixtureBackupRelease get() = File(fixtureDir, "yubikey-backup-release.json").readBytes()
+    private val fixtureBackupSig get() = File(fixtureDir, "yubikey-backup-release.json.sig").readText()
     private val fixtureRulesManifest = "fixture rules manifest\n"
     private val fixtureIocManifest = "fixture ioc manifest\n"
 
@@ -109,18 +111,31 @@ class ReleaseSignatureIntegrityTest {
     }
 
     /**
-     * G4 end-to-end (#238 final review, H): the release that ships with v1.0 is signed with the
-     * BACKUP key (YubiKey 5Ci, PIN), proving that losing the primary key needs no app release.
-     * Red until the owner re-signs the rules branch with the backup key.
+     * G4 end-to-end (#238 final review, H): a real release signed with the BACKUP key
+     * (YubiKey 5Ci, PIN) verifies with the keys baked into the app, proving that losing the
+     * primary key needs no app release. The proof is the v1.0 release (rules `0f71fd2`, version
+     * 1796316347), kept as a committed fixture so it holds for every later build. It used to be
+     * pinned-release-only, which wrongly forced every later release onto the backup key; routine
+     * releases are signed with the primary key, and `pinned release json verifies with baked keys`
+     * accepts either.
      */
     @Test
-    fun `pinned release is signed by the backup key`() {
-        val p = pinned()
+    fun `backup-signed v1_0 release verifies with the backup key and the baked keys`() {
         val backup = Base64.getDecoder().decode(fixtureBackupKeyBlob)
+        val primary = Base64.getDecoder().decode(fixtureKeyBlob)
         assertEquals(
-            "pinned release.json.sig is not a valid signature by the backup key",
+            "v1.0 fixture is not a valid signature by the backup key",
             SshSig.Result.Valid,
-            SshSig.verify(p.sig, p.release, NAMESPACE, listOf(backup)),
+            SshSig.verify(fixtureBackupSig, fixtureBackupRelease, NAMESPACE, listOf(backup)),
+        )
+        assertTrue(
+            "v1.0 fixture must not verify with the primary key alone (else it proves nothing about the backup)",
+            SshSig.verify(fixtureBackupSig, fixtureBackupRelease, NAMESPACE, listOf(primary)) != SshSig.Result.Valid,
+        )
+        assertEquals(
+            "the app's baked keys reject a backup-signed release",
+            SshSig.Result.Valid,
+            SshSig.verify(fixtureBackupSig, fixtureBackupRelease, NAMESPACE, ReleaseKeys.blobs()),
         )
     }
 
