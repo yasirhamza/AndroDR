@@ -17,6 +17,17 @@ detection:
         installer|ioc_lookup: trusted_installer_db
     filter_known_good:
         package_name|ioc_lookup: known_good_app_db
+    # Samsung Internet's own ad blocker menu: the browser fetches the app from the
+    # Galaxy Store and installs it itself, so Android records the browser as the
+    # installer. The browser is deliberately not in trusted_installers (AndroDR
+    # #284): it also downloads arbitrary APKs. So the exemption needs the signing
+    # certificate of a known ad blocker too, which a fake app cannot copy.
+    # Keep this block identical in androdr-010 and androdr-066.
+    samsung_browser_adblocker:
+        installer: "com.sec.android.app.sbrowser"
+        cert_hash:
+            - "bdcc3c69c26d4627773ae6d7e7e5b2c89e94ed8dc02261525ff80ac4c9412db7" # AdGuard
+            - "4ffcf0f10297100d3309c8eb09ebe7fcd64ffbc0277cc3cc554b8712e36c59a4" # AdBlock for Samsung Browser
     # Chrome-minted WebAPKs (org.chromium.webapk.*) are deliberately NOT
     # exempted here (reverses #296/#311). Rationale:
     #   1. Minted WebAPKs are a real threat vector — Google's minting service
@@ -33,7 +44,7 @@ detection:
     # still exempt via the negated store_installed exemption above
     # (installer|ioc_lookup: trusted_installer_db, #136 Phase 2); the rest
     # correctly surface as REVIEW-level sideloads.
-    condition: selection and not store_installed and not filter_known_good
+    condition: selection and not store_installed and not filter_known_good and not samsung_browser_adblocker
 level: medium
 category: incident
 display:

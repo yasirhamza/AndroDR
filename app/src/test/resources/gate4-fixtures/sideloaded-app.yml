@@ -11,7 +11,19 @@ true_positives:
     is_system_app: false
     is_known_oem_app: false
     installer: null
+  # Samsung Internet also installs arbitrary APKs: without a known ad blocker's certificate it fires.
+  - package_name: "com.adguard.android.contentblocker"
+    is_system_app: false
+    is_known_oem_app: false
+    installer: "com.sec.android.app.sbrowser"
+    cert_hash: "0000000000000000000000000000000000000000000000000000000000000000"
 true_negatives:
+  # Ad blocker installed from Samsung Internet's own menu, with its maker's certificate.
+  - package_name: "com.adguard.android.contentblocker"
+    is_system_app: false
+    is_known_oem_app: false
+    installer: "com.sec.android.app.sbrowser"
+    cert_hash: "bdcc3c69c26d4627773ae6d7e7e5b2c89e94ed8dc02261525ff80ac4c9412db7"
   - package_name: "com.google.android.gm"
     is_system_app: false
     is_known_oem_app: false

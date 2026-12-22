@@ -2,14 +2,14 @@ title: Sideloaded app registered for boot-completed broadcast
 id: androdr-066
 status: experimental
 category: incident
-description: >
-    A sideloaded (non-store, non-OEM) app is registered to start automatically
-    when the device boots. A boot receiver alone is ubiquitous in legitimate
-    apps and carries near-zero signal — the original receiver_audit shape of
-    this rule flagged six store-installed apps on a clean device (#331) — so
-    this rule fires only when the persistence mechanism co-occurs with a
-    sideload signal. Malware and stalkerware commonly register for
-    BOOT_COMPLETED to survive reboots after being installed outside any store.
+# Maintainer notes. A boot receiver alone is ubiquitous in legitimate apps and
+# carries near-zero signal: the original receiver_audit shape of this rule
+# flagged six store-installed apps on a clean device (#331). So it fires only
+# when the boot receiver co-occurs with a sideload signal.
+description: >-
+    This app was installed from outside a trusted store and starts by itself
+    when the phone turns on. Many harmless apps do this, but so does spyware
+    that wants to survive a restart.
 author: AndroDR (AI-generated)
 date: 2026/04/02
 references:
@@ -43,7 +43,18 @@ detection:
         installer|ioc_lookup: trusted_installer_db
     filter_known_good:
         package_name|ioc_lookup: known_good_app_db
-    condition: selection and not store_installed and not filter_known_good
+    # Samsung Internet's own ad blocker menu: the browser fetches the app from the
+    # Galaxy Store and installs it itself, so Android records the browser as the
+    # installer. The browser is deliberately not in trusted_installers (AndroDR
+    # #284): it also downloads arbitrary APKs. So the exemption needs the signing
+    # certificate of a known ad blocker too, which a fake app cannot copy.
+    # Keep this block identical in androdr-010 and androdr-066.
+    samsung_browser_adblocker:
+        installer: "com.sec.android.app.sbrowser"
+        cert_hash:
+            - "bdcc3c69c26d4627773ae6d7e7e5b2c89e94ed8dc02261525ff80ac4c9412db7" # AdGuard
+            - "4ffcf0f10297100d3309c8eb09ebe7fcd64ffbc0277cc3cc554b8712e36c59a4" # AdBlock for Samsung Browser
+    condition: selection and not store_installed and not filter_known_good and not samsung_browser_adblocker
 level: low
 display:
     category: app_risk

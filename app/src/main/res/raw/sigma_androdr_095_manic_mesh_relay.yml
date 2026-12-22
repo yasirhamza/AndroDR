@@ -2,27 +2,27 @@ title: Sideloaded app with accessibility service and nearby-device relay permiss
 id: androdr-095
 status: experimental
 category: incident
-description: >
-    An app installed outside the device's trusted stores declares an
-    accessibility service and simultaneously requests the Wi-Fi Direct
-    discovery permission (NEARBY_WIFI_DEVICES) plus Bluetooth proximity
-    permissions (BLUETOOTH_CONNECT / BLUETOOTH_ADVERTISE). The Manic
-    banking-malware/spyware hybrid (ThreatFabric, 2026-08) introduced a
-    store-and-forward mesh relay that exfiltrates AES-GCM-encrypted stolen
-    data from offline devices through nearby infected devices over Wi-Fi
-    Direct, Bluetooth RFCOMM, or BLE GATT, up to four hops. Screen-reading
-    accessibility access combined with a device-to-device radio cluster on
-    an unvetted app matches this mesh-relay exfiltration pattern —
-    legitimate nearby-share or peripheral-companion utilities do not also
-    need accessibility access. COVERAGE BOUND: NEARBY_WIFI_DEVICES exists
-    only on API 33+; a variant targeting API <= 32 does Wi-Fi Direct
-    discovery under ACCESS_FINE_LOCATION, and a Bluetooth-only relay needs
-    no Wi-Fi permission at all — both evade the mandatory
-    NEARBY_WIFI_DEVICES term (loosening it would explode false positives;
-    this is a deliberate precision trade, not full Manic coverage).
-    ACTIVATION: matches only on app builds emitting requested_permissions
-    (AndroDR #317+) with the trusted-installer lookup wired (#136 Phase 2);
-    older binaries fail closed and silently skip.
+# Maintainer notes. Matches an accessibility service plus the Wi-Fi Direct
+# discovery permission (NEARBY_WIFI_DEVICES) and a Bluetooth proximity
+# permission (BLUETOOTH_CONNECT / BLUETOOTH_ADVERTISE). The Manic banking-
+# malware/spyware hybrid (ThreatFabric, 2026-08) introduced a store-and-
+# forward mesh relay that exfiltrates AES-GCM-encrypted stolen data from
+# offline devices through nearby infected devices over Wi-Fi Direct, Bluetooth
+# RFCOMM, or BLE GATT, up to four hops. Legitimate nearby-share or peripheral-
+# companion utilities do not also need accessibility access.
+# COVERAGE BOUND: NEARBY_WIFI_DEVICES exists only on API 33+; a variant
+# targeting API <= 32 does Wi-Fi Direct discovery under ACCESS_FINE_LOCATION,
+# and a Bluetooth-only relay needs no Wi-Fi permission at all. Both evade the
+# mandatory NEARBY_WIFI_DEVICES term (loosening it would explode false
+# positives; this is a deliberate precision trade, not full Manic coverage).
+# ACTIVATION: matches only on app builds emitting requested_permissions
+# (AndroDR #317+) with the trusted-installer lookup wired (#136 Phase 2);
+# older binaries fail closed and silently skip.
+description: >-
+    This app was installed from outside a trusted store. It has an
+    accessibility service, which can read your screen, and asks to connect
+    directly to nearby devices. The Manic banking malware uses this
+    combination to pass on stolen data.
 author: AndroDR AI Pipeline
 date: 2026/08/22
 references:
