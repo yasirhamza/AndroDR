@@ -23,8 +23,20 @@ true_positives:
     installer: "com.evil.sideloader"
     has_boot_receiver: true
     is_system_app: false
+  # Samsung Internet also installs arbitrary APKs: without a known ad blocker's certificate it fires.
+  - package_name: "com.adguard.android.contentblocker"
+    installer: "com.sec.android.app.sbrowser"
+    cert_hash: "0000000000000000000000000000000000000000000000000000000000000000"
+    has_boot_receiver: true
+    is_system_app: false
 
 true_negatives:
+  # Ad blocker installed from Samsung Internet's own menu, with its maker's certificate.
+  - package_name: "com.adguard.android.contentblocker"
+    installer: "com.sec.android.app.sbrowser"
+    cert_hash: "bdcc3c69c26d4627773ae6d7e7e5b2c89e94ed8dc02261525ff80ac4c9412db7"
+    has_boot_receiver: true
+    is_system_app: false
   # The #331 false-positive class: store-installed app with a boot receiver
   # (Amex, AdGuard, MS Family Safety, ... were all this shape) — exempt via
   # the negated trusted_installer_db store gate.

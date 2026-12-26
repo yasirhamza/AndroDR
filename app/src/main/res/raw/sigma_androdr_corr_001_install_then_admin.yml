@@ -1,11 +1,12 @@
 title: Sideloaded install followed by device admin grant
 id: androdr-corr-001
 status: experimental
-description: |
-  Detects an install event followed by a device admin grant on the same package
-  within one hour. Strong indicator of a sideloaded surveillance app gaining
-  persistence. NOTE: requires a device_admin_grant emitter to be added; until
-  then this rule will load and parse but not fire on real events. See issue #79.
+# Maintainer note. Requires a device_admin_grant emitter to be added; until
+# then this rule loads and parses but does not fire on real events. See
+# AndroDR #79.
+description: >-
+    An app was installed and given device admin rights within an hour. Spyware
+    can do this to make itself harder to remove.
 author: AndroDR
 date: 2026-04-08
 tags:
